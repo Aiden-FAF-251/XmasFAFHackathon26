@@ -17,6 +17,13 @@ const session = new ReadingSession({
   pages: { captureCurrent: captureWith('captureCurrent'), captureNext: captureWith('captureNext') },
   describer: new VisionClient({ getSettings }),
   voice: new Speaker({ getSettings }),
+  showText: async (tabId, text) => {
+    try {
+      await request(Target.BROWSER, 'showText', { tabId, text });
+    } catch (error) {
+      console.warn('Text not shown:', error); // the page may be gone; keep reading
+    }
+  },
   showNotice: async (message) => {
     try {
       await request(Target.BROWSER, 'showNotice', { message });

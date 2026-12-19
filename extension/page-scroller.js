@@ -7,6 +7,7 @@ export const preparePage = async ({ shouldAdvance }) => {
   const STEP = 0.85; // of a screen; the overlap keeps lines cut by the edge or a fixed header
   const MIN_SCROLL = 0.1; // less scrollable height than this is not where the content is
   const SCROLL_SETTLE_MS = 300;
+  const REPAINT_MS = 100;
   const IMAGE_WAIT_MS = 1_500;
 
   const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -55,6 +56,13 @@ export const preparePage = async ({ shouldAdvance }) => {
     scroller.scrollBy({ top: scroller.clientHeight * STEP, behavior: 'instant' });
     await sleep(SCROLL_SETTLE_MS);
     hasMoved = scroller.scrollTop - before > 1;
+  }
+  // Hide our own text box (see text-box.js), or the model would read its last answer.
+  const textBox = document.getElementById('spoken-page-reader-text');
+  const willCapture = hasMoved || !shouldAdvance;
+  if (textBox && willCapture) {
+    textBox.remove();
+    await sleep(REPAINT_MS);
   }
   await waitForVisibleImages();
   // The page controls this value and it reaches the prompt, so accept nothing but a language tag.

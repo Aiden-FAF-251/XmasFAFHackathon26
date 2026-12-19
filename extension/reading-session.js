@@ -38,6 +38,7 @@ export class ReadingSession {
   #pages;
   #describer;
   #voice;
+  #showText;
   #showNotice;
   #maxPartsPerRun;
 
@@ -50,13 +51,15 @@ export class ReadingSession {
 
   /**
    * @param {{pages: PageReader, describer: Describer, voice: Voice,
+   *   showText: (tabId: number, text: string) => Promise<void>,
    *   showNotice: (message: string) => void, maxPartsPerRun?: number}} dependencies
    *   showNotice is the fallback when speech itself does not work
    */
-  constructor({ pages, describer, voice, showNotice, maxPartsPerRun = MAX_PARTS_PER_RUN }) {
+  constructor({ pages, describer, voice, showText, showNotice, maxPartsPerRun = MAX_PARTS_PER_RUN }) {
     this.#pages = pages;
     this.#describer = describer;
     this.#voice = voice;
+    this.#showText = showText;
     this.#showNotice = showNotice;
     this.#maxPartsPerRun = maxPartsPerRun;
   }
@@ -182,6 +185,7 @@ export class ReadingSession {
         part.isDescribed = true;
       }
       speak(splitter.flush());
+      await this.#showText(part.tabId, part.description.trim());
     } catch (error) {
       part.hasFailed = !signal.aborted;
       throw error;

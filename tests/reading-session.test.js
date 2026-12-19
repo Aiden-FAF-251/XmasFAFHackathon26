@@ -9,7 +9,7 @@ const TAB = 1;
 
 /** A session on a page with the given number of parts. Speech is instant unless `holdSpeech` is set. */
 const setUp = ({ parts = 3, describe, holdSpeech = false, voiceError, ...options } = {}) => {
-  const log = { spoken: [], notices: [], requests: [], calls: [] };
+  const log = { spoken: [], shown: [], notices: [], requests: [], calls: [] };
   const page = { position: 0, id: 'page-1' };
   const held = [];
   const capture = (tabId) => ({ pageId: page.id, tabId, imageUrl: `image-${page.position}`, language: 'en' });
@@ -39,7 +39,7 @@ const setUp = ({ parts = 3, describe, holdSpeech = false, voiceError, ...options
       return describe ? describe(part, signal) : (async function* () { yield `About ${part.imageUrl}.`; })();
     },
   };
-  const session = new ReadingSession({ pages, voice, describer, showNotice: (m) => log.notices.push(m), ...options });
+  const session = new ReadingSession({ pages, voice, describer, showText: async (_, text) => log.shown.push(text), showNotice: (m) => log.notices.push(m), ...options });
   return { session, log, page };
 };
 
@@ -52,6 +52,7 @@ test('reads the current part first, then one more part per command', async () =>
   await session.readNext(TAB);
   assert.deepEqual(log.spoken, [...heard(1), ...heard(2), messages.endOfPage]);
   assert.deepEqual(log.requests[1], { image: 'image-1', previous: 'About image-0.' });
+  assert.deepEqual(log.shown, ['About image-0.', 'About image-1.']);
 });
 
 test('starts again at part 1 on a new page or another tab', async () => {

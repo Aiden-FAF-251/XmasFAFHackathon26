@@ -2,7 +2,7 @@ import { errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { loadSettings } from './settings.js';
-import { captureCurrent, captureNext } from './tab-capturer.js';
+import { captureCurrent, captureNext, showText } from './tab-capturer.js';
 
 const READER_PAGE = 'offscreen.html';
 
@@ -46,4 +46,4 @@ const showNotice = ({ message }) =>
 
 chrome.commands.onCommand.addListener(sendCommand);
 chrome.action.onClicked.addListener((tab) => sendCommand('read-next', tab));
-handleRequests(Target.BROWSER, { captureCurrent, captureNext, showNotice });
+handleRequests(Target.BROWSER, { captureCurrent, captureNext, showText, showNotice });
