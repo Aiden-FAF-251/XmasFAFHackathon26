@@ -1,5 +1,6 @@
 /* Shared stylesheet for popup.html and pdf_reader.html. */
 :root {
+  color-scheme: light dark;
   --bg: #f4f7f8;
   --surface: #ffffff;
   --surface-alt: #eef3f5;
@@ -39,6 +40,7 @@ body {
 
 h1,
 h2,
+h3,
 p {
   margin-top: 0;
 }
@@ -98,8 +100,46 @@ button.primary:hover {
   margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  left: 0.5rem;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.5rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.btn-secondary:hover {
+  background: var(--bg);
 }
 
 .card {
@@ -215,6 +255,10 @@ textarea {
   margin-bottom: 0.5rem;
 }
 
+#qa-form .hint {
+  margin: -0.25rem 0 0.5rem;
+}
+
 #qa-form button {
   width: 100%;
 }
@@ -302,13 +346,21 @@ body.popup .app {
 }
 
 .file-button {
-  display: inline-block;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
   background: var(--accent);
   color: var(--accent-text);
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.file-button:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .reader-main {
