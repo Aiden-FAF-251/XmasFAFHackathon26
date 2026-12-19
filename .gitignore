@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Environment & secrets
+.env
+.env.*
+
+# Model weights & local AI caches (never commit large binaries)
+backend/models/
+*.onnx
+*.onnx.json
+*.gguf
+*.bin
+*.pt
+*.pth
+
+# Audio files & temp outputs
+*.wav
+*.mp3
+*.ogg
+*.m4a
+
+# Node / Frontend
+node_modules/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
