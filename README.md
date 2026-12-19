@@ -4,7 +4,7 @@ A browser extension that reads web pages aloud for blind people, including their
 
 1. copies the visible text straight from the page, so every word is exact;
 2. cuts each image, chart or diagram out of a screenshot and has an AI model on the same computer describe it;
-3. speaks the text and the descriptions in page order, and shows them in a box on the page.
+3. speaks the text and the descriptions in page order, and can show them in a separate window.
 
 Then it scrolls on and does the next part. Images never leave the computer and are not saved. Text is read even when the model server is off.
 
@@ -30,7 +30,7 @@ You can change them under Keyboard shortcuts on the browser's extensions page.
 3. **Load the extension.** Open the browser's extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or `opera://extensions`), turn on Developer mode, choose Load unpacked, and pick the `extension` folder.
 4. Open a web page and press Alt+Shift+N.
 
-The server address, model, voice and speech rate are in the extension's options.
+The server address, model, voice and speech rate are in the extension's options. To see the text as well, choose Show text in a window there. It is never added to the web page, where the page's own scripts could read it.
 
 ### Using Ollama instead
 

@@ -57,7 +57,7 @@ export class ReadingSession {
 
   /**
    * @param {{pages: PageReader, describer: Describer, voice: Voice,
-   *   showText: (tabId: number, text: string) => Promise<void>,
+   *   showText: (text: string, language: string) => Promise<void>,
    *   showNotice: (message: string) => void, maxPartsPerRun?: number}} dependencies
    *   showNotice is the fallback when speech itself does not work
    */
@@ -181,7 +181,7 @@ export class ReadingSession {
       if (part.isComplete) speakText(part.description, speak);
       else await this.#readBlocks(part, speak, signal);
       part.isHeard = true;
-      await this.#showText(part.tabId, part.description.trim());
+      await this.#showText(part.description.trim(), part.language);
     } catch (error) {
       part.hasFailed = !signal.aborted;
       throw error;
@@ -210,7 +210,7 @@ export class ReadingSession {
       } else if (modelError) {
         speak([messages.imageFailed], 'en'); // no need to wait for the same failure again
       } else {
-        await this.#showText(part.tabId, part.description.trim());
+        await this.#showText(part.description.trim(), part.language);
         modelError = await this.#readImage(part, block, speak, signal);
       }
       part.isHeard = true;

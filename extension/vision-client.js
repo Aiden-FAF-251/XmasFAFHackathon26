@@ -116,7 +116,8 @@ export class VisionClient {
     const origin = parseLocalServerUrl(this.#getSettings().serverUrl);
     if (!origin) throw new ReaderError(ErrorCode.SERVER_UNREACHABLE, 'server address is not local');
     try {
-      return await this.#fetch(origin + path, options);
+      // A redirect could send the image to another computer, so it counts as a failure.
+      return await this.#fetch(origin + path, { ...options, redirect: 'error', credentials: 'omit' });
     } catch (error) {
       if (options.signal.aborted) throw error;
       throw new ReaderError(ErrorCode.SERVER_UNREACHABLE, String(error));

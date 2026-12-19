@@ -40,7 +40,7 @@ const setUp = ({ parts = 3, blocks, describe, holdSpeech = false, voiceError, ..
       return describe ? describe(part, signal) : (async function* () { yield `About ${part.imageUrl}.`; })();
     },
   };
-  const session = new ReadingSession({ pages, voice, describer, showText: async (_, text) => log.shown.push(text), showNotice: (m) => log.notices.push(m), ...options });
+  const session = new ReadingSession({ pages, voice, describer, showText: async (text) => log.shown.push(text), showNotice: (m) => log.notices.push(m), ...options });
   return { session, log, page };
 };
 

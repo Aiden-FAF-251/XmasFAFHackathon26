@@ -92,6 +92,10 @@ byId('test-voice').addEventListener('click', async () => {
   }
 });
 
+byId('open-text-window').addEventListener('click', () =>
+  chrome.windows.create({ url: 'text-window.html', type: 'popup', width: 480, height: 640 }),
+);
+
 const settings = await loadSettings();
 serverUrlInput.value = settings.serverUrl;
 rateInput.value = settings.rate;

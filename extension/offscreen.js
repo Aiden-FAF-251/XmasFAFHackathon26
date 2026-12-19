@@ -26,11 +26,11 @@ const session = new ReadingSession({
   pages: { captureCurrent: captureWith('captureCurrent'), captureNext: captureWith('captureNext') },
   describer: new VisionClient({ getSettings }),
   voice: new Speaker({ getSettings }),
-  showText: async (tabId, text) => {
+  showText: async (text, language) => {
     try {
-      await request(Target.BROWSER, 'showText', { tabId, text });
-    } catch (error) {
-      console.warn('Text not shown:', error); // the page may be gone; keep reading
+      await request(Target.TEXT_WINDOW, 'showText', { text, language });
+    } catch {
+      // The window is not open, which is the normal case.
     }
   },
   showNotice: async (message) => {

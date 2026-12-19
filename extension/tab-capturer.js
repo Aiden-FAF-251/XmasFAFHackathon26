@@ -1,7 +1,6 @@
 import { ErrorCode, ReaderError } from './errors.js';
 import { preparePage } from './page-scroller.js';
 import { readVisibleBlocks } from './page-text.js';
-import { showTextBox } from './text-box.js';
 
 const CAPTURE_RETRY_MS = 600; // browsers allow about two captures a second
 
@@ -40,11 +39,6 @@ export const captureNext = async ({ pageId, tabId }) => {
     // Access to a tab ends when it moves to another site, so a refusal here means it did.
     throw asReaderError(error, ErrorCode.PAGE_CHANGED);
   }
-};
-
-/** Shows text over the page in this tab. */
-export const showText = async ({ tabId, text }) => {
-  await runInPage(tabId, showTextBox, text);
 };
 
 const capture = async (tabId, { documentId, result }, isFirst) => {

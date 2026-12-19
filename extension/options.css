@@ -41,3 +41,7 @@ button {
 dt {
   font-weight: 600;
 }
+
+#text {
+  white-space: pre-wrap;
+}

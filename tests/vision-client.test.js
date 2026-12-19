@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { ErrorCode } from '../extension/errors.js';
 import { VisionClient } from '../extension/vision-client.js';
@@ -89,3 +90,18 @@ test('never contacts another computer', async () => {
 
 test('reports SERVER_FAILED when the model list makes no sense', () =>
   assert.rejects(clientWith(() => new Response('<html>')).listModels(), { code: ErrorCode.SERVER_FAILED }));
+
+test('does not follow a redirect, which could send the image elsewhere', async (t) => {
+  const listen = async (handler) => {
+    const server = createServer(handler).listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => server.close());
+    return `http://127.0.0.1:${server.address().port}`;
+  };
+  let wasReached = false;
+  const elsewhere = await listen((_, response) => { wasReached = true; response.end(); });
+  const serverUrl = await listen((_, response) => response.writeHead(307, { location: elsewhere }).end());
+  const client = new VisionClient({ getSettings: () => ({ serverUrl, model: 'seer' }) });
+  await assert.rejects(describe(client), { code: ErrorCode.SERVER_UNREACHABLE });
+  assert.equal(wasReached, false);
+});

@@ -2,7 +2,7 @@ import { errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { loadSettings } from './settings.js';
-import { captureCurrent, captureNext, showText } from './tab-capturer.js';
+import { captureCurrent, captureNext } from './tab-capturer.js';
 
 const READER_PAGE = 'offscreen.html';
 
@@ -23,11 +23,19 @@ const ensureReaderPage = async () => {
   }
 };
 
+/** A shortcut pressed in the text window is meant for the web page behind it. */
+const findPageTab = async (tab) => {
+  if (tab.url !== chrome.runtime.getURL('text-window.html')) return tab;
+  const pageWindow = await chrome.windows.getLastFocused({ windowTypes: ['normal'], populate: true });
+  return pageWindow.tabs.find(({ active }) => active);
+};
+
 const sendCommand = async (command, tab) => {
   try {
+    const pageTab = await findPageTab(tab);
     await ensureReaderPage();
     await request(Target.READER, command, {
-      tabId: tab.id,
+      tabId: pageTab.id,
       settings: await loadSettings(),
     });
   } catch (error) {
@@ -46,4 +54,4 @@ const showNotice = ({ message }) =>
 
 chrome.commands.onCommand.addListener(sendCommand);
 chrome.action.onClicked.addListener((tab) => sendCommand('read-next', tab));
-handleRequests(Target.BROWSER, { captureCurrent, captureNext, showText, showNotice });
+handleRequests(Target.BROWSER, { captureCurrent, captureNext, showNotice });
