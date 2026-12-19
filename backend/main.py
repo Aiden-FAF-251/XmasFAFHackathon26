@@ -8,6 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from backend.nlp_bridge import get_nlp_status, prepare_chunks
+from backend.qa_engine import qa_engine
 from backend.tts_engine import tts_engine
 
 app = FastAPI(
@@ -45,6 +46,19 @@ class SpeakRequest(BaseModel):
     )
 
 
+class AskRequest(BaseModel):
+    """Input payload for POST /api/ask (Q&A, Summarize, and optional Vision)."""
+
+    page_text: str = Field(default="", description="Extracted text of current page or PDF.")
+    question: str = Field(..., description="User question or summarization prompt.")
+    image_base64: str | None = Field(
+        default=None, description="Optional base64 or data:image URL for Gemma 4 Vision."
+    )
+    image_url: str | None = Field(
+        default=None, description="Optional alias for image_base64 (data:image/...;base64,...)."
+    )
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
     """Quick readiness check for the extension and startup scripts."""
@@ -54,7 +68,7 @@ def health_check() -> dict[str, Any]:
         "services": {
             "nlp": get_nlp_status(),
             "tts": tts_engine.status(),
-            "qa": "not_connected",
+            "qa": qa_engine.status(),
             "stt": "not_connected",
         },
     }
@@ -95,3 +109,36 @@ def speak_text(payload: SpeakRequest) -> Response:
         media_type="audio/wav",
         headers={"X-Audio-Cache": "HIT" if cache_hit else "MISS"},
     )
+
+
+@app.post("/api/ask")
+def ask_question(payload: AskRequest) -> dict[str, Any]:
+    """Answer questions, summarize a page, or describe an image via local Gemma 4."""
+    image_input = payload.image_base64 or payload.image_url
+    if not payload.question.strip():
+        raise HTTPException(status_code=400, detail="Field 'question' must not be empty.")
+    if not payload.page_text.strip() and not image_input:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide 'page_text' or 'image_base64'/'image_url' for context.",
+        )
+
+    try:
+        return qa_engine.ask(
+            page_text=payload.page_text,
+            question=payload.question,
+            image_input=image_input,
+        )
+    except ConnectionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/prewarm")
+def prewarm_llm() -> dict[str, Any]:
+    """Keep Gemma 4 warm in RAM before live demo so first Q&A response is fast."""
+    try:
+        return qa_engine.prewarm()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Ollama pre-warm failed: {exc}") from exc
