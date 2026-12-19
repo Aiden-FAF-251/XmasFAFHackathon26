@@ -5,6 +5,8 @@ export const messages = Object.freeze({
   part: (number) => `Part ${number}.`,
   endOfPage: 'End of page.',
   stopped: 'Stopped.',
+  nothingNew: 'Nothing new here.',
+  imageFailed: 'There is an image here that I could not describe.',
   nothingToRepeat: 'Nothing to repeat yet.',
   partLimit: (count) => `I have read ${count} parts, so I paused here. Use read to end again to continue.`,
 });

@@ -1,4 +1,4 @@
-import { shrinkImage } from './image-resizer.js';
+import { cropImage } from './image-cropper.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { ReadingSession } from './reading-session.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -9,8 +9,17 @@ let settings = DEFAULT_SETTINGS; // refreshed by every command
 const getSettings = () => settings;
 
 const captureWith = (type) => async (payload) => {
-  const capture = await request(Target.BROWSER, type, payload);
-  return { ...capture, imageUrl: await shrinkImage(capture.imageUrl) };
+  const { screenshotUrl, viewportWidth, ...capture } = await request(Target.BROWSER, type, payload);
+  const blocks = [];
+  for (const block of capture.blocks) {
+    if (block.type === 'text') {
+      blocks.push(block);
+    } else {
+      const imageUrl = await cropImage(screenshotUrl, block.rect, viewportWidth);
+      blocks.push({ type: 'image', imageUrl, label: block.label });
+    }
+  }
+  return { ...capture, blocks };
 };
 
 const session = new ReadingSession({

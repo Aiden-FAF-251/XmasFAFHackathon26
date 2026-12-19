@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { ErrorCode } from '../extension/errors.js';
+import { readVisibleBlocks } from '../extension/page-text.js';
 import { captureCurrent, captureNext } from '../extension/tab-capturer.js';
 
 const TAB = 7;
 let browser;
 
 beforeEach(() => {
-  browser = { url: 'https://site.test/a', documentId: 'doc', isActive: true, hasMoved: true, capture: () => 'data:image' };
+  browser = { url: 'https://site.test/a', documentId: 'doc', isActive: true, hasMoved: true, blocks: [{ type: 'image', rect: {} }], capture: () => 'data:image' };
   globalThis.chrome = {
     scripting: {
-      executeScript: async ({ args }) => {
+      executeScript: async ({ func, args }) => {
         if (browser.accessError) throw new Error(browser.accessError);
-        const { documentId, url, hasMoved } = browser;
-        return [{ documentId, result: args.length > 0 ? { hasMoved, url, language: 'en' } : url }];
+        const { documentId, url, hasMoved, blocks } = browser;
+        if (func === readVisibleBlocks) return [{ documentId, result: blocks }];
+        return [{ documentId, result: args.length > 0 ? { hasMoved, url, title: 'A', language: 'en', viewportWidth: 1200 } : url }];
       },
     },
     tabs: {
@@ -25,7 +27,8 @@ beforeEach(() => {
 
 test('captures the current part, then the next one', async () => {
   const first = await captureCurrent(TAB);
-  assert.deepEqual(first, { pageId: 'doc https://site.test/a', tabId: TAB, imageUrl: 'data:image', language: 'en' });
+  const { blocks } = browser;
+  assert.deepEqual(first, { pageId: 'doc https://site.test/a', tabId: TAB, title: 'A', language: 'en', blocks, screenshotUrl: 'data:image', viewportWidth: 1200 });
   assert.equal((await captureNext(first)).pageId, first.pageId);
 });
 
@@ -69,5 +72,11 @@ test('waits and retries when captures come too fast', async (t) => {
     setImmediate(() => t.mock.timers.tick(600));
     throw new Error('This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.');
   };
-  assert.equal((await captureCurrent(TAB)).imageUrl, 'data:image');
+  assert.equal((await captureCurrent(TAB)).screenshotUrl, 'data:image');
+});
+
+test('takes no screenshot when there is only text', async () => {
+  browser.blocks = [{ type: 'text', text: 'Hello.' }];
+  browser.capture = () => assert.fail('took a screenshot');
+  assert.equal((await captureCurrent(TAB)).screenshotUrl, '');
 });

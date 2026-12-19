@@ -5,7 +5,8 @@ import { SentenceSplitter } from './sentence-splitter.js';
 const MAX_PARTS_PER_RUN = 30; // some feeds never end
 
 /**
- * @typedef {{pageId: string, tabId: number, imageUrl: string, language: string}} Capture
+ * @typedef {{type: 'text', text: string} | {type: 'image', imageUrl: string, label: string}} Block
+ * @typedef {{pageId: string, tabId: number, title: string, language: string, blocks: Block[]}} Capture
  *
  * @typedef {object} PageReader
  * @property {(tabId: number) => Promise<Capture>} captureCurrent captures what is on screen now
@@ -13,7 +14,7 @@ const MAX_PARTS_PER_RUN = 30; // some feeds never end
  *   captures; fails with END_OF_PAGE or PAGE_CHANGED
  *
  * @typedef {object} Describer
- * @property {(part: {imageUrl: string, language: string, previousDescription: string},
+ * @property {(image: {imageUrl: string, label: string, pageTitle: string, language: string},
  *   signal: AbortSignal) => AsyncIterable<string>} describe
  *
  * @typedef {object} Voice
@@ -23,15 +24,20 @@ const MAX_PARTS_PER_RUN = 30; // some feeds never end
  * @property {() => void} clear
  */
 
-const newPart = (capture, { number = 1, previousDescription = '' } = {}) => ({
+const newPart = (capture, number = 1) => ({
   ...capture,
   number,
-  previousDescription,
-  description: '',
-  isDescribed: false,
+  description: '', // the text and image descriptions so far
+  isHeard: false,
+  isComplete: false,
   hasFailed: false,
   isOutdated: false,
 });
+
+const speakText = (text, speak) => {
+  const splitter = new SentenceSplitter();
+  speak([...splitter.push(text), ...splitter.flush()]);
+};
 
 /** Reads a page aloud part by part. A new command always interrupts the one before it. */
 export class ReadingSession {
@@ -42,7 +48,7 @@ export class ReadingSession {
   #showNotice;
   #maxPartsPerRun;
 
-  /** The part captured last. Its description is empty until some of it has been heard. */
+  /** The part captured last. */
   #part = null;
   #abort = new AbortController();
   #activity = Promise.resolve();
@@ -131,7 +137,7 @@ export class ReadingSession {
   /** Moves on only from a part that was heard, so a failed or interrupted one is never skipped. */
   async #captureNextOrCurrent(tabId) {
     const last = this.#part?.tabId === tabId ? this.#part : null;
-    const isUnheard = last !== null && (last.hasFailed || last.description === '');
+    const isUnheard = last !== null && (last.hasFailed || !last.isHeard);
     if (last && !isUnheard && !last.isOutdated) {
       try {
         await this.#captureNext();
@@ -142,14 +148,14 @@ export class ReadingSession {
     }
     const capture = await this.#pages.captureCurrent(tabId);
     const isRetry = isUnheard && last.pageId === capture.pageId;
-    this.#part = isRetry ? newPart(capture, last) : newPart(capture);
+    this.#part = newPart(capture, isRetry ? last.number : 1);
   }
 
   async #captureNext() {
     const last = this.#part;
     try {
       const capture = await this.#pages.captureNext({ pageId: last.pageId, tabId: last.tabId });
-      this.#part = newPart(capture, { number: last.number + 1, previousDescription: last.description });
+      this.#part = newPart(capture, last.number + 1);
     } catch (error) {
       // The page may have scrolled already, so the next read must start from what it shows then.
       last.isOutdated = errorCodeOf(error) !== ErrorCode.END_OF_PAGE;
@@ -157,7 +163,7 @@ export class ReadingSession {
     }
   }
 
-  /** Speaks the current part, asking the model only if its full description is not known yet. */
+  /** Speaks the current part, asking the model only about images it has not described yet. */
   async #readPart(signal) {
     signal.throwIfAborted();
     const part = this.#part;
@@ -167,24 +173,14 @@ export class ReadingSession {
       speech.catch(() => {}); // failures are collected below, once the reply has ended
       spoken.push(speech);
     };
-    const splitter = new SentenceSplitter();
-    const speak = (sentences) => {
-      for (const sentence of sentences) collect(this.#voice.say(sentence, { language: part.language }));
+    const speak = (sentences, language = part.language) => {
+      for (const sentence of sentences) collect(this.#voice.say(sentence, { language }));
     };
     collect(this.#announce(messages.part(part.number)));
     try {
-      if (part.isDescribed) {
-        speak(splitter.push(part.description));
-      } else {
-        part.description = '';
-        for await (const text of this.#describer.describe(part, signal)) {
-          signal.throwIfAborted();
-          part.description += text;
-          speak(splitter.push(text));
-        }
-        part.isDescribed = true;
-      }
-      speak(splitter.flush());
+      if (part.isComplete) speakText(part.description, speak);
+      else await this.#readBlocks(part, speak, signal);
+      part.isHeard = true;
       await this.#showText(part.tabId, part.description.trim());
     } catch (error) {
       part.hasFailed = !signal.aborted;
@@ -199,6 +195,50 @@ export class ReadingSession {
       }
     }
     signal.throwIfAborted();
+  }
+
+  /** Reads text as it is and has the model describe images. Text is read even if the model fails. */
+  async #readBlocks(part, speak, signal) {
+    part.description = '';
+    let modelError = null;
+    if (part.blocks.length === 0) speak([messages.nothingNew], 'en');
+    for (const block of part.blocks) {
+      signal.throwIfAborted();
+      if (block.type === 'text') {
+        part.description += `${block.text}\n\n`;
+        speakText(block.text, speak);
+      } else if (modelError) {
+        speak([messages.imageFailed], 'en'); // no need to wait for the same failure again
+      } else {
+        await this.#showText(part.tabId, part.description.trim());
+        modelError = await this.#readImage(part, block, speak, signal);
+      }
+      part.isHeard = true;
+    }
+    part.isComplete = modelError === null; // otherwise repeat asks the model again
+  }
+
+  /** @returns {Promise<Error | null>} why the image could not be described, if it could not */
+  async #readImage(part, { imageUrl, label }, speak, signal) {
+    const image = { imageUrl, label, pageTitle: part.title, language: part.language };
+    const splitter = new SentenceSplitter();
+    try {
+      for await (const text of this.#describer.describe(image, signal)) {
+        signal.throwIfAborted();
+        part.description += text;
+        speak(splitter.push(text));
+      }
+      speak(splitter.flush());
+      part.description += '\n\n';
+      return null;
+    } catch (error) {
+      if (signal.aborted || !(error instanceof ReaderError)) throw error;
+      console.warn('Image not described:', error);
+      speak(splitter.flush());
+      speak([messages.imageFailed, errorMessage(error.code)], 'en');
+      part.description += `${messages.imageFailed}\n\n`;
+      return error;
+    }
   }
 
   /** Says one of the reader's own messages, which are in English. */

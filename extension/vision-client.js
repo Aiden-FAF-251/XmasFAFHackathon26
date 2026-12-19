@@ -5,7 +5,7 @@ import { parseLocalServerUrl } from './settings.js';
 const FIRST_REPLY_TIMEOUT_MS = 120_000; // the server may have to load the model first
 const NEXT_CHUNK_TIMEOUT_MS = 30_000;
 const LIST_TIMEOUT_MS = 10_000;
-const MAX_REPLY_TOKENS = 700;
+const MAX_REPLY_TOKENS = 1500; // enough for an image full of text
 
 /** Talks to a local server with an OpenAI-style API, such as LM Studio or Ollama. */
 export class VisionClient {
@@ -21,25 +21,25 @@ export class VisionClient {
   }
 
   /**
-   * Streams a description of one screenshot.
-   * @param {{imageUrl: string, language?: string, previousDescription?: string}} part
+   * Streams a description of one image.
+   * @param {{imageUrl: string, label?: string, pageTitle?: string, language?: string}} image
    * @param {AbortSignal} signal
    * @returns {AsyncGenerator<string>}
    */
-  async *describe({ imageUrl, language, previousDescription }, signal) {
+  async *describe({ imageUrl, ...context }, signal) {
     const deadline = new Deadline(signal);
     try {
       deadline.restart(FIRST_REPLY_TIMEOUT_MS);
       const body = {
         model: await this.#resolveModel(deadline.signal),
         stream: true,
-        temperature: 0.2,
+        temperature: 0, // copying text needs no variety
         max_tokens: MAX_REPLY_TOKENS,
         messages: [
           {
             role: 'user',
             content: [
-              { type: 'text', text: buildPrompt({ language, previousDescription }) },
+              { type: 'text', text: buildPrompt(context) },
               { type: 'image_url', image_url: { url: imageUrl } },
             ],
           },

@@ -1,7 +1,8 @@
 /**
  * Runs inside the web page, so it must not use anything from outside its own body.
  * @param {{shouldAdvance: boolean}} options whether to scroll on first
- * @returns {Promise<{hasMoved: boolean, url: string, language: string}>}
+ * @returns {Promise<{hasMoved: boolean, isAtEnd: boolean, bottom: number, viewportWidth: number,
+ *   url: string, title: string, language: string}>} bottom is the lower edge of the scrolling area
  */
 export const preparePage = async ({ shouldAdvance }) => {
   const STEP = 0.85; // of a screen; the overlap keeps lines cut by the edge or a fixed header
@@ -49,15 +50,15 @@ export const preparePage = async ({ shouldAdvance }) => {
     return Promise.race([Promise.all(loaded), sleep(IMAGE_WAIT_MS)]);
   };
 
+  const scroller = findScroller();
   let hasMoved = false;
   if (shouldAdvance) {
-    const scroller = findScroller();
     const before = scroller.scrollTop;
     scroller.scrollBy({ top: scroller.clientHeight * STEP, behavior: 'instant' });
     await sleep(SCROLL_SETTLE_MS);
     hasMoved = scroller.scrollTop - before > 1;
   }
-  // Hide our own text box (see text-box.js), or the model would read its last answer.
+  // Hide our own text box (see text-box.js), or it would be read as part of the page.
   const textBox = document.getElementById('spoken-page-reader-text');
   const willCapture = hasMoved || !shouldAdvance;
   if (textBox && willCapture) {
@@ -67,5 +68,14 @@ export const preparePage = async ({ shouldAdvance }) => {
   await waitForVisibleImages();
   // The page controls this value and it reaches the prompt, so accept nothing but a language tag.
   const [language] = document.documentElement.lang?.match(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i) ?? [''];
-  return { hasMoved, url: location.href, language };
+  const isRoot = scroller === document.scrollingElement || scroller === document.documentElement;
+  return {
+    hasMoved,
+    isAtEnd: hiddenHeight(scroller) - scroller.scrollTop <= 1,
+    bottom: isRoot ? innerHeight : Math.min(scroller.getBoundingClientRect().bottom, innerHeight),
+    viewportWidth: innerWidth,
+    url: location.href,
+    title: document.title.slice(0, 200),
+    language,
+  };
 };

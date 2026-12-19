@@ -7,12 +7,13 @@ import { ReadingSession } from '../extension/reading-session.js';
 
 const TAB = 1;
 
-/** A session on a page with the given number of parts. Speech is instant unless `holdSpeech` is set. */
-const setUp = ({ parts = 3, describe, holdSpeech = false, voiceError, ...options } = {}) => {
+/** A session on a page with the given number of parts, each a single image by default. Speech is instant unless `holdSpeech` is set. */
+const setUp = ({ parts = 3, blocks, describe, holdSpeech = false, voiceError, ...options } = {}) => {
   const log = { spoken: [], shown: [], notices: [], requests: [], calls: [] };
   const page = { position: 0, id: 'page-1' };
   const held = [];
-  const capture = (tabId) => ({ pageId: page.id, tabId, imageUrl: `image-${page.position}`, language: 'en' });
+  const imageOnly = () => [{ type: 'image', imageUrl: `image-${page.position}` }];
+  const capture = (tabId) => ({ pageId: page.id, tabId, language: 'en', blocks: (blocks ?? imageOnly)() });
   const pages = {
     captureCurrent: async (tabId) => capture(tabId),
     captureNext: async ({ pageId, tabId }) => {
@@ -35,7 +36,7 @@ const setUp = ({ parts = 3, describe, holdSpeech = false, voiceError, ...options
   };
   const describer = {
     describe: (part, signal) => {
-      log.requests.push({ image: part.imageUrl, previous: part.previousDescription });
+      log.requests.push(part.imageUrl);
       return describe ? describe(part, signal) : (async function* () { yield `About ${part.imageUrl}.`; })();
     },
   };
@@ -51,8 +52,8 @@ test('reads the current part first, then one more part per command', async () =>
   await session.readNext(TAB);
   await session.readNext(TAB);
   assert.deepEqual(log.spoken, [...heard(1), ...heard(2), messages.endOfPage]);
-  assert.deepEqual(log.requests[1], { image: 'image-1', previous: 'About image-0.' });
-  assert.deepEqual(log.shown, ['About image-0.', 'About image-1.']);
+  assert.equal(log.requests[1], 'image-1');
+  assert.deepEqual(log.shown, ['', 'About image-0.', '', 'About image-1.']);
 });
 
 test('starts again at part 1 on a new page or another tab', async () => {
@@ -132,33 +133,59 @@ test('only the last of several quick commands is carried out', async () => {
   assert.deepEqual(log.spoken, [messages.stopped]);
 });
 
-test('speaks an error after what was already being said', async () => {
+const MIXED = () => [
+  { type: 'text', text: 'Before 4.80.' },
+  { type: 'image', imageUrl: 'chart' },
+  { type: 'text', text: 'After.' },
+];
+
+test('reads text exactly and describes images where they appear', async () => {
+  const { session, log } = setUp({ blocks: MIXED });
+  await session.readNext(TAB);
+  assert.deepEqual(log.spoken, [messages.part(1), 'Before 4.80.', 'About chart.', 'After.']);
+  assert.deepEqual(log.requests, ['chart']);
+  assert.equal(log.shown.at(-1), 'Before 4.80.\n\nAbout chart.\n\nAfter.');
+});
+
+test('still reads all text when the model is down, and repeat asks again', async () => {
+  let isServerUp = false;
   const { session, log } = setUp({
-    describe: async function* () { yield 'Start. '; throw new ReaderError(ErrorCode.MODEL_TIMEOUT); },
+    blocks: MIXED,
+    describe: async function* () {
+      if (!isServerUp) throw new ReaderError(ErrorCode.SERVER_UNREACHABLE);
+      yield 'A chart.';
+    },
   });
   await session.readNext(TAB);
-  assert.deepEqual(log.spoken, [messages.part(1), 'Start.', errorMessage(ErrorCode.MODEL_TIMEOUT)]);
+  const failure = [messages.imageFailed, errorMessage(ErrorCode.SERVER_UNREACHABLE)];
+  assert.deepEqual(log.spoken, [messages.part(1), 'Before 4.80.', ...failure, 'After.']);
+  isServerUp = true;
+  await session.repeat();
+  assert.deepEqual(log.spoken.slice(5), [messages.part(1), 'Before 4.80.', 'A chart.', 'After.']);
+});
+
+test('asks the model only once per part while it is down', async () => {
+  const image = { type: 'image', imageUrl: 'photo' };
+  const { session, log } = setUp({
+    blocks: () => [image, image, image],
+    describe: async function* () { throw new ReaderError(ErrorCode.MODEL_TIMEOUT); },
+  });
+  await session.readNext(TAB);
+  assert.equal(log.requests.length, 1);
+  assert.equal(log.spoken.filter((text) => text === messages.imageFailed).length, 3);
+});
+
+test('moves on from a part with nothing new', async () => {
+  const { session, log } = setUp({ blocks: () => [] });
+  await session.readNext(TAB);
+  await session.readNext(TAB);
+  assert.deepEqual(log.spoken, [messages.part(1), messages.nothingNew, messages.part(2), messages.nothingNew]);
 });
 
 test('shows a notice when speech does not work', async () => {
   const { session, log } = setUp({ voiceError: new ReaderError(ErrorCode.NO_VOICE) });
   await session.readNext(TAB);
   assert.deepEqual(log.notices, [errorMessage(ErrorCode.NO_VOICE)]);
-});
-
-test('tries the same part again after the model failed', async () => {
-  let isServerUp = false;
-  const { session, log } = setUp({
-    describe: async function* (part) {
-      if (!isServerUp) throw new ReaderError(ErrorCode.SERVER_UNREACHABLE);
-      yield `About ${part.imageUrl}.`;
-    },
-  });
-  await session.readNext(TAB);
-  isServerUp = true;
-  await session.readNext(TAB);
-  await session.readNext(TAB);
-  assert.deepEqual(log.spoken.slice(2), [...heard(1), ...heard(2)]);
 });
 
 test('does not skip a part whose capture was interrupted', async () => {
@@ -169,20 +196,5 @@ test('does not skip a part whose capture was interrupted', async () => {
   await session.stop();
   await session.readNext(TAB);
   assert.deepEqual(log.spoken, [...heard(1), messages.stopped, ...heard(2)]);
-  assert.deepEqual(log.requests.at(-1), { image: 'image-1', previous: 'About image-0.' });
-});
-
-test('tries a part again when the model failed halfway through', async () => {
-  let attempts = 0;
-  const { session, log } = setUp({
-    describe: async function* () {
-      attempts += 1;
-      yield 'Start. ';
-      if (attempts === 1) throw new ReaderError(ErrorCode.MODEL_TIMEOUT);
-      yield 'End.';
-    },
-  });
-  await session.readNext(TAB);
-  await session.readNext(TAB);
-  assert.deepEqual(log.spoken.slice(3), [messages.part(1), 'Start.', 'End.']);
+  assert.equal(log.requests.at(-1), 'image-1');
 });

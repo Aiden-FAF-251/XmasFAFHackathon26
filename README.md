@@ -1,6 +1,12 @@
 # XmasFAFHackathon26: Spoken Page Reader
 
-A browser extension that describes web pages aloud for blind people. It takes a screenshot of the part of the page on screen, sends it to an AI model running on the same computer, and speaks the description. Then it scrolls on and does the next part. Screenshots never leave the computer and are not saved.
+A browser extension that reads web pages aloud for blind people, including their images. For the part of the page on screen it:
+
+1. copies the visible text straight from the page, so every word is exact;
+2. cuts each image, chart or diagram out of a screenshot and has an AI model on the same computer describe it;
+3. speaks the text and the descriptions in page order, and shows them in a box on the page.
+
+Then it scrolls on and does the next part. Images never leave the computer and are not saved. Text is read even when the model server is off.
 
 It is built for Windows, macOS and Linux, in Chrome, Edge, Brave and Opera (version 126 of Chromium or later). **So far it has only been tested in Opera 142 on macOS.** See [Testing on another system](#testing-on-another-system).
 
@@ -32,7 +38,9 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 
 ## Limits
 
-- The model can misread small text or describe something wrongly. Do not rely on it alone for payments, medical or legal matters.
+- Page text is exact, but the model can describe an image wrongly or misread text inside one. It gets the page title and the image's label to help. Do not rely on descriptions alone for payments, medical or legal matters.
+- Images smaller than 100 by 60 pixels, background images, and the contents of form fields are skipped.
+- Tables are read cell by cell.
 - It describes pages but does not click or type, so it works alongside a screen reader and does not replace one. Both may talk at once.
 - Browsers do not let extensions read their own pages or the extension store.
 - Reading to the end pauses after 30 parts, because some pages never end.
@@ -45,7 +53,7 @@ With the screen off or covered, and then again with the system's screen reader o
 1. Each shortcut works and does not trigger something else. On Windows, check that Alt+Shift does not switch the keyboard layout.
 2. An article reads from top to bottom and ends with "End of page".
 3. Reading to the end can be paused, resumed and stopped.
-4. With the model server stopped, the reader says so. Once it is started, the next press reads the same part.
+4. With the model server stopped, text is still read and the reader says it could not describe the images. Once it is started, Repeat describes them.
 5. On Linux without a voice, a notification appears.
 
 ## Development
