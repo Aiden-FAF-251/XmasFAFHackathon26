@@ -4,9 +4,11 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from backend.nlp_bridge import get_nlp_status, prepare_chunks
+from backend.tts_engine import tts_engine
 
 app = FastAPI(
     title="Sovereign Romanian AI Reader API",
@@ -33,6 +35,16 @@ class PrepareRequest(BaseModel):
     )
 
 
+class SpeakRequest(BaseModel):
+    """Input payload for POST /api/speak."""
+
+    text: str = Field(..., description="One normalized Romanian sentence chunk.")
+    speed: float = Field(default=1.0, ge=0.5, le=2.0, description="Playback speed.")
+    voice: str | None = Field(
+        default=None, description="Optional voice name (liana-medium, mihai-medium)."
+    )
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
     """Quick readiness check for the extension and startup scripts."""
@@ -41,7 +53,7 @@ def health_check() -> dict[str, Any]:
         "offline_mode": True,
         "services": {
             "nlp": get_nlp_status(),
-            "tts": "not_connected",
+            "tts": tts_engine.status(),
             "qa": "not_connected",
             "stt": "not_connected",
         },
@@ -59,3 +71,27 @@ def prepare_text(payload: PrepareRequest) -> dict[str, Any]:
         filter_bad_words=payload.filter_bad_words,
     )
     return {"chunks": chunks}
+
+
+@app.post("/api/speak")
+def speak_text(payload: SpeakRequest) -> Response:
+    """Synthesize one normalized sentence chunk into audio/wav using local Piper TTS."""
+    if not payload.text.strip():
+        raise HTTPException(status_code=400, detail="Field 'text' must not be empty.")
+
+    try:
+        wav_bytes, cache_hit = tts_engine.synthesize(
+            text=payload.text,
+            speed=payload.speed,
+            voice_name=payload.voice,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={"X-Audio-Cache": "HIT" if cache_hit else "MISS"},
+    )
