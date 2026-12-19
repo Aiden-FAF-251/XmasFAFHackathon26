@@ -26,7 +26,7 @@ You can change them under Keyboard shortcuts on the browser's extensions page.
 ## Setup
 
 1. **Start a model server.** Install [LM Studio](https://lmstudio.ai), download a model that can see images, such as `google/gemma-4-e4b`, and start the local server. The extension finds it at `http://localhost:1234`.
-2. **Check that the computer has a voice.** Windows and macOS include voices. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
+2. **Check that the computer has a voice.** Windows and macOS include voices. Online voices are never used, because they send the text to another computer. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
 3. **Load the extension.** Open the browser's extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or `opera://extensions`), turn on Developer mode, choose Load unpacked, and pick the `extension` folder.
 4. Open a web page and press Alt+Shift+N.
 
@@ -43,6 +43,7 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 - Tables are read cell by cell.
 - It describes pages but does not click or type, so it works alongside a screen reader and does not replace one. Both may talk at once.
 - Browsers do not let extensions read their own pages or the extension store.
+- Images can be described only while the browser window is not minimised or covered by another window, because browsers stop drawing it. Text is still read.
 - Reading to the end pauses after 30 parts, because some pages never end.
 - The reader's own short messages, such as "End of page", are in English. Descriptions use the language of the page.
 
@@ -58,7 +59,7 @@ With the screen off or covered, and then again with the system's screen reader o
 
 ## Development
 
-There is nothing to install or build. With Node.js 22 or later, run the tests:
+There is nothing to install or build. With Node.js 22.1 or later, run the tests:
 
 ```bash
 npm test

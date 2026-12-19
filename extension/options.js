@@ -1,7 +1,7 @@
-import { errorCodeOf } from './errors.js';
+import { ErrorCode, errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
 import { loadSettings, parseLocalServerUrl, saveSettings } from './settings.js';
-import { Speaker } from './speaker.js';
+import { Speaker, onlyLocal } from './speaker.js';
 import { VisionClient } from './vision-client.js';
 
 const byId = (id) => document.getElementById(id);
@@ -9,9 +9,14 @@ const serverUrlInput = byId('server-url');
 const modelSelect = byId('model');
 const voiceSelect = byId('voice');
 const rateInput = byId('rate');
+const serverStatus = byId('server-status');
 
-const announce = (message) => {
-  byId('status').textContent = message;
+/** Screen readers announce only changes, so the old text goes first in case it is the same. */
+const announce = (message, region = byId('status')) => {
+  region.textContent = '';
+  setTimeout(() => {
+    region.textContent = message;
+  }, 100);
 };
 
 const readForm = () => ({
@@ -40,15 +45,16 @@ const showModels = async (selected) => {
   let models = [];
   try {
     models = await visionClient.listModels();
-    announce('');
+    const isEmpty = models.length === 0;
+    announce(isEmpty ? errorMessage(ErrorCode.NO_VISION_MODEL) : 'Model server found.', serverStatus);
   } catch (error) {
-    announce(errorMessage(errorCodeOf(error)));
+    announce(errorMessage(errorCodeOf(error)), serverStatus);
   }
   fillSelect(modelSelect, 'Automatic', models.map((id) => ({ value: id, label: id })), selected);
 };
 
 const showVoices = (selected) => {
-  const voices = speechSynthesis.getVoices();
+  const voices = onlyLocal(speechSynthesis.getVoices());
   const options = voices.map(({ name, lang }) => ({ value: name, label: `${name}, ${lang}` }));
   fillSelect(voiceSelect, 'Automatic', options, selected);
 };

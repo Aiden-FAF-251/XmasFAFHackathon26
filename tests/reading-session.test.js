@@ -198,3 +198,28 @@ test('does not skip a part whose capture was interrupted', async () => {
   assert.deepEqual(log.spoken, [...heard(1), messages.stopped, ...heard(2)]);
   assert.equal(log.requests.at(-1), 'image-1');
 });
+
+test('says nothing more from a reply that ends just after stop', async () => {
+  let finishReply;
+  const { session, log } = setUp({
+    describe: async function* () {
+      yield 'Unfinished';
+      await new Promise((resolve) => { finishReply = resolve; });
+    },
+  });
+  session.readNext(TAB);
+  await settle();
+  const stopped = session.stop();
+  finishReply();
+  await stopped;
+  assert.deepEqual(log.spoken, [messages.part(1), messages.stopped]);
+});
+
+test('reads the text when the browser could not take a picture', async () => {
+  const { session, log } = setUp({
+    blocks: () => [{ type: 'image', imageUrl: '' }, { type: 'text', text: 'After.' }],
+  });
+  await session.readNext(TAB);
+  assert.deepEqual(log.spoken, [messages.part(1), messages.imageFailed, 'After.']);
+  assert.deepEqual(log.requests, []);
+});

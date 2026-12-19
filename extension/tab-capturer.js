@@ -6,7 +6,7 @@ const CAPTURE_RETRY_MS = 600; // browsers allow about two captures a second
 
 /**
  * A part of a page before its images are cut out of the screenshot. screenshotUrl is '' when the
- * part has no images.
+ * part has no images or no screenshot could be taken.
  * @typedef {{pageId: string, tabId: number, title: string, language: string, blocks: object[],
  *   screenshotUrl: string, viewportWidth: number}} RawCapture
  */
@@ -33,6 +33,7 @@ export const captureNext = async ({ pageId, tabId }) => {
       throw new ReaderError(ErrorCode.PAGE_CHANGED);
     }
     const prepared = await runInPage(tabId, preparePage, { shouldAdvance: true });
+    if (prepared.documentId !== documentId) throw new ReaderError(ErrorCode.PAGE_CHANGED);
     if (!prepared.result.hasMoved) throw new ReaderError(ErrorCode.END_OF_PAGE);
     return await capture(tabId, prepared, false);
   } catch (error) {
@@ -42,12 +43,13 @@ export const captureNext = async ({ pageId, tabId }) => {
 };
 
 const capture = async (tabId, { documentId, result }, isFirst) => {
-  const { url, title, language, isAtEnd, bottom, viewportWidth } = result;
+  const { url, title, language, isAtEnd, isDrawn, bottom, viewportWidth } = result;
   const reading = await runInPage(tabId, readVisibleBlocks, { isFirst, isAtEnd, bottom });
+  if (reading.documentId !== documentId) throw new ReaderError(ErrorCode.PAGE_CHANGED);
   const blocks = reading.result;
   if (!blocks) throw new ReaderError(ErrorCode.UNEXPECTED, 'page text could not be read');
   const hasImages = blocks.some(({ type }) => type === 'image');
-  const screenshotUrl = hasImages ? await captureTab(tabId) : '';
+  const screenshotUrl = hasImages && isDrawn ? await captureTab(tabId) : '';
   await findWindow(tabId); // fails if the user has switched tabs
   const pageId = toPageId(documentId, url);
   return { pageId, tabId, title, language, blocks, screenshotUrl, viewportWidth };
@@ -70,16 +72,25 @@ const findWindow = async (tabId) => {
   return windowId;
 };
 
-/** Browsers capture windows, not tabs, so the tab must be in front before and after. */
+/**
+ * Browsers capture windows, not tabs, so the tab must be in front before and after. Captures can
+ * also fail when they come too fast or the window is covered.
+ * @returns {Promise<string>} '' if there is no screenshot, so that the text can still be read
+ */
 const captureTab = async (tabId) => {
-  const take = async () => chrome.tabs.captureVisibleTab(await findWindow(tabId), { format: 'png' });
-  try {
-    return await take();
-  } catch (error) {
-    if (!String(error).includes('MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND')) throw error;
-    await new Promise((resolve) => setTimeout(resolve, CAPTURE_RETRY_MS));
-    return take();
-  }
+  const take = async () => {
+    const windowId = await findWindow(tabId);
+    try {
+      return await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
+    } catch (error) {
+      console.warn('No screenshot:', error);
+      return '';
+    }
+  };
+  const screenshotUrl = await take();
+  if (screenshotUrl) return screenshotUrl;
+  await new Promise((resolve) => setTimeout(resolve, CAPTURE_RETRY_MS));
+  return take();
 };
 
 const asReaderError = (error, code) =>

@@ -6,6 +6,7 @@ const MAX_PARTS_PER_RUN = 30; // some feeds never end
 
 /**
  * @typedef {{type: 'text', text: string} | {type: 'image', imageUrl: string, label: string}} Block
+ *   imageUrl is '' if the browser could not take a picture
  * @typedef {{pageId: string, tabId: number, title: string, language: string, blocks: Block[]}} Capture
  *
  * @typedef {object} PageReader
@@ -174,6 +175,7 @@ export class ReadingSession {
       spoken.push(speech);
     };
     const speak = (sentences, language = part.language) => {
+      signal.throwIfAborted(); // a reply may end just after the listener pressed stop
       for (const sentence of sentences) collect(this.#voice.say(sentence, { language }));
     };
     collect(this.#announce(messages.part(part.number)));
@@ -207,15 +209,17 @@ export class ReadingSession {
       if (block.type === 'text') {
         part.description += `${block.text}\n\n`;
         speakText(block.text, speak);
-      } else if (modelError) {
+      } else if (modelError || !block.imageUrl) {
         speak([messages.imageFailed], 'en'); // no need to wait for the same failure again
+        part.description += `${messages.imageFailed}\n\n`;
       } else {
         await this.#showText(part.description.trim(), part.language);
         modelError = await this.#readImage(part, block, speak, signal);
       }
       part.isHeard = true;
     }
-    part.isComplete = modelError === null; // otherwise repeat asks the model again
+    const hasAllImages = part.blocks.every(({ type, imageUrl }) => type === 'text' || imageUrl);
+    part.isComplete = modelError === null && hasAllImages; // otherwise repeat goes through it again
   }
 
   /** @returns {Promise<Error | null>} why the image could not be described, if it could not */

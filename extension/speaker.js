@@ -1,18 +1,27 @@
 import { ErrorCode, ReaderError } from './errors.js';
 
-const START_TIMEOUT_MS = 5_000;
-const MAX_MS_PER_CHARACTER = 400; // at normal rate; several times slower than any voice
+const FIRST_START_TIMEOUT_MS = 2_000;
+const SECOND_START_TIMEOUT_MS = 5_000; // longer, in case the voice is just slow to load
+// A sentence that takes longer than this counts as stuck. Slower than real voices at normal rate.
+const STUCK_BASE_MS = 10_000;
+const STUCK_MS_PER_CHARACTER = 250;
 const VOICES_TIMEOUT_MS = 2_000;
 
 const baseLanguage = (tag) => tag.toLowerCase().split(/[-_]/u)[0];
 
-/** Picks the chosen voice if it fits the language, else the best system voice for that language. */
-export const pickVoice = (voices, { language, voiceName }) => {
+/** Online voices send the text to another computer, so only voices on this one may be used. */
+export const onlyLocal = (voices) => voices.filter(({ localService }) => localService);
+
+/**
+ * Picks the chosen voice if it fits the language, else the best one for that language.
+ * @returns {SpeechSynthesisVoice | undefined} undefined if this computer has no voice of its own
+ */
+export const pickVoice = (allVoices, { language, voiceName }) => {
+  const voices = onlyLocal(allVoices);
   const speaksLanguage = (voice) => !language || baseLanguage(voice.lang) === baseLanguage(language);
   const chosen = voices.find(({ name }) => name === voiceName);
   if (chosen && speaksLanguage(chosen)) return chosen;
   const score = (voice) =>
-    Number(voice.localService) * 4 +
     Number(voice.default) * 2 +
     Number(voice.lang.toLowerCase() === language?.toLowerCase());
   const candidates = voices.filter(speaksLanguage).sort((a, b) => score(b) - score(a));
@@ -76,6 +85,7 @@ export class Speaker {
   }
 
   #silence() {
+    clearTimeout(this.#current?.timer); // or it would cut off a later sentence
     this.#current = null;
     this.#engine.cancel();
   }
@@ -108,31 +118,40 @@ export class Speaker {
   async #utter({ text, language }, attempt) {
     const voices = await this.#loadVoices();
     if (this.#current !== attempt) return;
-    if (voices.length === 0) throw new ReaderError(ErrorCode.NO_VOICE);
     const { voiceName, rate } = this.#getSettings();
-    const utterance = this.#createUtterance(text);
-    utterance.voice = pickVoice(voices, { language, voiceName });
-    utterance.lang = utterance.voice.lang;
-    utterance.rate = rate;
+    const voice = pickVoice(voices, { language, voiceName });
+    if (!voice) throw new ReaderError(ErrorCode.NO_VOICE);
+    const settings = { voice, lang: voice.lang, rate };
+    const wasSpoken = await this.#play(text, settings, attempt, FIRST_START_TIMEOUT_MS);
+    // Cancelling the sentence before can also drop this one, so it gets a second chance.
+    if (wasSpoken || this.#current !== attempt) return;
+    this.#engine.cancel(); // or a slow first try could be heard as well
+    if (await this.#play(text, settings, attempt, SECOND_START_TIMEOUT_MS)) return;
+    throw new ReaderError(ErrorCode.NO_VOICE, 'speech did not start');
+  }
+
+  /** @returns {Promise<boolean>} false if the engine dropped it; rejects if speech does not work */
+  #play(text, settings, attempt, startTimeout) {
+    const utterance = Object.assign(this.#createUtterance(text), settings);
     attempt.utterance = utterance; // a collected utterance never reports its end
-    await new Promise((resolve, reject) => {
-      const fail = (detail) => reject(new ReaderError(ErrorCode.NO_VOICE, detail));
-      let timer = setTimeout(() => fail('speech did not start'), START_TIMEOUT_MS);
+    return new Promise((resolve, reject) => {
+      attempt.timer = setTimeout(() => resolve(false), startTimeout); // dropped without any event
       utterance.onstart = () => {
-        clearTimeout(timer);
+        clearTimeout(attempt.timer);
         // Some voices never report that they have finished, which would hold up the queue forever.
-        timer = setTimeout(() => {
-          resolve(); // before cancelling, which reports an error for this utterance
+        attempt.timer = setTimeout(() => {
+          resolve(true); // before cancelling, which reports an error for this utterance
           this.#engine.cancel();
-        }, START_TIMEOUT_MS + (text.length * MAX_MS_PER_CHARACTER) / rate);
+        }, STUCK_BASE_MS + (text.length * STUCK_MS_PER_CHARACTER) / settings.rate);
       };
       utterance.onend = () => {
-        clearTimeout(timer);
-        resolve();
+        clearTimeout(attempt.timer);
+        resolve(true);
       };
       utterance.onerror = ({ error }) => {
-        clearTimeout(timer);
-        fail(error);
+        clearTimeout(attempt.timer);
+        if (error === 'canceled' || error === 'interrupted') resolve(false);
+        else reject(new ReaderError(ErrorCode.NO_VOICE, error));
       };
       this.#engine.speak(utterance);
     });

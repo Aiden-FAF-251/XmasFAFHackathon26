@@ -1,4 +1,4 @@
-const MAX_SENTENCE_LENGTH = 300;
+const MAX_SENTENCE_LENGTH = 200; // some browsers cut speech off after about 15 seconds
 const ABBREVIATION = /(?:^|[\s(])(?:\p{L}|Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc|e\.g|i\.e)\.$/u;
 // Latin punctuation needs whitespace after it, so "4.80" is never cut, even across chunks.
 const BOUNDARY = /[.!?…]+["'”’)\]]*(?=\s)|[。！？]+|\n+/gu;

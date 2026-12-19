@@ -15,7 +15,7 @@ const captureWith = (type) => async (payload) => {
     if (block.type === 'text') {
       blocks.push(block);
     } else {
-      const imageUrl = await cropImage(screenshotUrl, block.rect, viewportWidth);
+      const imageUrl = screenshotUrl && (await cropImage(screenshotUrl, block.rect, viewportWidth));
       blocks.push({ type: 'image', imageUrl, label: block.label });
     }
   }

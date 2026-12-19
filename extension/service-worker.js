@@ -6,21 +6,25 @@ import { captureCurrent, captureNext } from './tab-capturer.js';
 
 const READER_PAGE = 'offscreen.html';
 
-let pendingReaderPage = null; // set only while the page is being created
+let pendingReaderPage = null; // set only while checking for the page or creating it
 
-const ensureReaderPage = async () => {
-  // A page that is still loading already counts as existing, but cannot receive commands yet.
-  if (!pendingReaderPage && (await chrome.offscreen.hasDocument())) return;
-  pendingReaderPage ??= chrome.offscreen.createDocument({
+const openReaderPage = async () => {
+  const pages = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  if (pages.length > 0) return;
+  await chrome.offscreen.createDocument({
     url: READER_PAGE,
+    // Not AUDIO_PLAYBACK: browsers close such a page after 30 seconds without sound.
     reasons: ['BLOBS'],
     justification: 'Resizes screenshots, sends them to the local model and speaks its replies.',
   });
-  try {
-    await pendingReaderPage;
-  } finally {
+};
+
+/** Commands that arrive together share one attempt, because only one such page may exist. */
+const ensureReaderPage = () => {
+  pendingReaderPage ??= openReaderPage().finally(() => {
     pendingReaderPage = null;
-  }
+  });
+  return pendingReaderPage;
 };
 
 /** A shortcut pressed in the text window is meant for the web page behind it. */

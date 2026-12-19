@@ -1,14 +1,16 @@
 /**
  * Runs inside the web page, so it must not use anything from outside its own body.
  * @param {{shouldAdvance: boolean}} options whether to scroll on first
- * @returns {Promise<{hasMoved: boolean, isAtEnd: boolean, bottom: number, viewportWidth: number,
- *   url: string, title: string, language: string}>} bottom is the lower edge of the scrolling area
+ * @returns {Promise<{hasMoved: boolean, isAtEnd: boolean, isDrawn: boolean, bottom: number,
+ *   viewportWidth: number, url: string, title: string, language: string}>} bottom is the lower edge of
+ *   the scrolling area; isDrawn is false if a screenshot would show an old picture
  */
 export const preparePage = async ({ shouldAdvance }) => {
   const STEP = 0.85; // of a screen; the overlap keeps lines cut by the edge or a fixed header
   const MIN_SCROLL = 0.1; // less scrollable height than this is not where the content is
   const SCROLL_SETTLE_MS = 300;
   const IMAGE_WAIT_MS = 1_500;
+  const DRAW_WAIT_MS = 500;
 
   const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
   const hiddenHeight = (element) => element.scrollHeight - element.clientHeight;
@@ -23,8 +25,11 @@ export const preparePage = async ({ shouldAdvance }) => {
   /** Usually the document; in app-like pages, the largest inner area that scrolls. */
   const findScroller = () => {
     const root = document.scrollingElement ?? document.documentElement;
-    const rootOverflow = getComputedStyle(root).overflowY;
-    const isRootLocked = rootOverflow === 'hidden' || rootOverflow === 'clip';
+    // Browsers apply the body's overflow to the whole page unless the html element sets its own.
+    const htmlOverflow = getComputedStyle(document.documentElement).overflowY;
+    const pageOverflow =
+      htmlOverflow === 'visible' && document.body ? getComputedStyle(document.body).overflowY : htmlOverflow;
+    const isRootLocked = pageOverflow === 'hidden' || pageOverflow === 'clip';
     if (!isRootLocked && hiddenHeight(root) > innerHeight * MIN_SCROLL) return root;
     let best = root;
     let bestArea = innerWidth * innerHeight * 0.25;
@@ -49,6 +54,14 @@ export const preparePage = async ({ shouldAdvance }) => {
     return Promise.race([Promise.all(loaded), sleep(IMAGE_WAIT_MS)]);
   };
 
+  /** Browsers stop drawing a window that is covered, and its screenshot then shows an old picture. */
+  const waitUntilDrawn = () => {
+    const drawn = new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))); // the second follows a drawn frame
+    });
+    return Promise.race([drawn, sleep(DRAW_WAIT_MS).then(() => false)]);
+  };
+
   const scroller = findScroller();
   let hasMoved = false;
   if (shouldAdvance) {
@@ -57,12 +70,14 @@ export const preparePage = async ({ shouldAdvance }) => {
     await sleep(SCROLL_SETTLE_MS);
     hasMoved = scroller.scrollTop - before > 1;
   }
-  await waitForVisibleImages();
+  if (hasMoved || !shouldAdvance) await waitForVisibleImages();
+  const isDrawn = await waitUntilDrawn();
   // The page controls this value and it reaches the prompt, so accept nothing but a language tag.
   const [language] = document.documentElement.lang?.match(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i) ?? [''];
   const isRoot = scroller === document.scrollingElement || scroller === document.documentElement;
   return {
     hasMoved,
+    isDrawn,
     isAtEnd: hiddenHeight(scroller) - scroller.scrollTop <= 1,
     bottom: isRoot ? innerHeight : Math.min(scroller.getBoundingClientRect().bottom, innerHeight),
     viewportWidth: innerWidth,

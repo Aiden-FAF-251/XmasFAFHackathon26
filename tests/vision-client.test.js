@@ -105,3 +105,23 @@ test('does not follow a redirect, which could send the image elsewhere', async (
   await assert.rejects(describe(client), { code: ErrorCode.SERVER_UNREACHABLE });
   assert.equal(wasReached, false);
 });
+
+test('keeps the last event when the stream ends without a line break', async () => {
+  const client = clientWith(() => stream(event('Hello '), event('there.').trimEnd()));
+  assert.equal(await describe(client), 'Hello there.');
+});
+
+test('ignores empty events', async () => {
+  assert.equal(await describe(clientWith(() => stream('data:\n\n', event('ok')))), 'ok');
+});
+
+test('also retries without the reasoning option after HTTP 422', async () => {
+  const client = clientWith((_, body) => ('reasoning_effort' in body ? json({}, 422) : stream(event('ok'))));
+  assert.equal(await describe(client), 'ok');
+});
+
+test('uses the standard model list when the detailed one is not JSON', async () => {
+  const client = clientWith((path) =>
+    path === '/v1/models' ? json({ data: [{ id: 'llava' }] }) : new Response('<html>'));
+  assert.deepEqual(await client.listModels(), ['llava']);
+});

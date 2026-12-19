@@ -30,12 +30,12 @@ test('splits languages that use no space after a full stop', () => {
 test('breaks up very long text at a space and loses nothing', () => {
   const text = 'word '.repeat(200).trim();
   const sentences = split(text);
-  assert.ok(sentences.length > 1 && sentences.every(({ length }) => length <= 300));
+  assert.ok(sentences.length > 1 && sentences.every(({ length }) => length <= 200));
   assert.equal(sentences.join(' '), text);
 });
 
 test('breaks up a long sentence even when its full stop has arrived', () => {
   const sentences = split(`${'word '.repeat(100)}end. Next.`);
-  assert.ok(sentences.every(({ length }) => length <= 300));
+  assert.ok(sentences.every(({ length }) => length <= 200));
   assert.equal(sentences.at(-1), 'Next.');
 });

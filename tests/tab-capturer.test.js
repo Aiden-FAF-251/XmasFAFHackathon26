@@ -8,14 +8,14 @@ const TAB = 7;
 let browser;
 
 beforeEach(() => {
-  browser = { url: 'https://site.test/a', documentId: 'doc', isActive: true, hasMoved: true, blocks: [{ type: 'image', rect: {} }], capture: () => 'data:image' };
+  browser = { url: 'https://site.test/a', documentId: 'doc', isActive: true, hasMoved: true, isDrawn: true, blocks: [{ type: 'image', rect: {} }], capture: () => 'data:image' };
   globalThis.chrome = {
     scripting: {
       executeScript: async ({ func, args }) => {
         if (browser.accessError) throw new Error(browser.accessError);
-        const { documentId, url, hasMoved, blocks } = browser;
+        const { documentId, url, hasMoved, isDrawn, blocks } = browser;
         if (func === readVisibleBlocks) return [{ documentId, result: blocks }];
-        return [{ documentId, result: args.length > 0 ? { hasMoved, url, title: 'A', language: 'en', viewportWidth: 1200 } : url }];
+        return [{ documentId, result: args.length > 0 ? { hasMoved, isDrawn, url, title: 'A', language: 'en', viewportWidth: 1200 } : url }];
       },
     },
     tabs: {
@@ -79,4 +79,33 @@ test('takes no screenshot when there is only text', async () => {
   browser.blocks = [{ type: 'text', text: 'Hello.' }];
   browser.capture = () => assert.fail('took a screenshot');
   assert.equal((await captureCurrent(TAB)).screenshotUrl, '');
+});
+
+test('notices a page that was replaced while scrolling', async () => {
+  const first = await captureCurrent(TAB);
+  const { executeScript } = chrome.scripting;
+  chrome.scripting.executeScript = async (injection) => {
+    if (injection.args[0]?.shouldAdvance) browser.documentId = 'other';
+    return executeScript(injection);
+  };
+  await assert.rejects(captureNext(first), { code: ErrorCode.PAGE_CHANGED });
+});
+
+test('still returns the text when the browser cannot take a screenshot', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  browser.capture = () => {
+    attempts += 1;
+    if (attempts === 1) setImmediate(() => t.mock.timers.tick(600));
+    throw new Error('Failed to capture tab: image readback failed');
+  };
+  const { blocks, screenshotUrl } = await captureCurrent(TAB);
+  assert.deepEqual({ blocks, screenshotUrl, attempts }, { blocks: browser.blocks, screenshotUrl: '', attempts: 2 });
+});
+
+test('takes no screenshot of a window that is not being drawn, as it would show an old picture', async () => {
+  browser.isDrawn = false;
+  browser.capture = () => assert.fail('took a screenshot');
+  const { blocks, screenshotUrl } = await captureCurrent(TAB);
+  assert.deepEqual({ blocks, screenshotUrl }, { blocks: browser.blocks, screenshotUrl: '' });
 });

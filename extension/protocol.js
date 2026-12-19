@@ -16,8 +16,9 @@ export const request = async (target, type, payload = {}) => {
 
 /** Answers requests sent to `target` with the handler named after their type. */
 export const handleRequests = (target, handlers) => {
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message.target !== target) return false;
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    // Requests come only from the worker and the offscreen page, never from inside a tab.
+    if (sender.tab || message.target !== target) return false;
     (async () => {
       try {
         sendResponse({ value: (await handlers[message.type](message.payload)) ?? null });

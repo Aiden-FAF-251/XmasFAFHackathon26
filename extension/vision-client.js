@@ -48,8 +48,8 @@ export class VisionClient {
       const response = await this.#requestReply(body, deadline.signal);
       let hasText = false;
       for await (const text of readReplyText(response.body)) {
+        if (!text) continue; // hidden reasoning must not keep the listener waiting forever
         deadline.restart(NEXT_CHUNK_TIMEOUT_MS);
-        if (!text) continue;
         hasText ||= text.trim() !== '';
         yield text;
       }
@@ -75,7 +75,7 @@ export class VisionClient {
     // LM Studio says which models can see; the standard endpoint does not.
     const detailed = await this.#send('/api/v0/models', { signal });
     if (detailed.ok) {
-      const { data } = await detailed.json();
+      const data = (await detailed.json().catch(() => null))?.data; // other servers may send a web page
       if (Array.isArray(data)) {
         return data
           .filter(({ type }) => type === 'vlm')
@@ -107,7 +107,7 @@ export class VisionClient {
         signal,
       });
     const quick = await post({ ...body, reasoning_effort: 'none' });
-    const response = quick.status === 400 ? await post(body) : quick;
+    const response = [400, 422].includes(quick.status) ? await post(body) : quick;
     await assertOk(response, ErrorCode.MODEL_FAILED);
     return response;
   }
@@ -131,21 +131,28 @@ const assertOk = async (response, failureCode) => {
   throw new ReaderError(code, `HTTP ${response.status}: ${await response.text()}`);
 };
 
-/** Reads server-sent events and yields each piece of reply text ('' for events without any). */
-async function* readReplyText(body) {
+/** Yields whole lines, including a last one without a line break. */
+async function* readLines(body) {
   let buffer = '';
   for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
     buffer += chunk;
     const lines = buffer.split('\n');
     buffer = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice('data:'.length).trim();
-      if (data === '[DONE]') return;
-      const event = JSON.parse(data);
-      if (event.error) throw new ReaderError(ErrorCode.MODEL_FAILED, JSON.stringify(event.error));
-      yield event.choices?.[0]?.delta?.content ?? '';
-    }
+    yield* lines;
+  }
+  yield buffer;
+}
+
+/** Reads server-sent events and yields each piece of reply text ('' for events without any). */
+async function* readReplyText(body) {
+  for await (const line of readLines(body)) {
+    if (!line.startsWith('data:')) continue;
+    const data = line.slice('data:'.length).trim();
+    if (data === '[DONE]') return;
+    if (!data) continue;
+    const event = JSON.parse(data);
+    if (event.error) throw new ReaderError(ErrorCode.MODEL_FAILED, JSON.stringify(event.error));
+    yield event.choices?.[0]?.delta?.content ?? '';
   }
 }
 
