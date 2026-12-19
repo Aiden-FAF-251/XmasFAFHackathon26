@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { ErrorCode } from '../extension/errors.js';
+import { captureCurrent, captureNext } from '../extension/tab-capturer.js';
+
+const TAB = 7;
+let browser;
+
+beforeEach(() => {
+  browser = { url: 'https://site.test/a', documentId: 'doc', isActive: true, hasMoved: true, capture: () => 'data:image' };
+  globalThis.chrome = {
+    scripting: {
+      executeScript: async ({ args }) => {
+        if (browser.accessError) throw new Error(browser.accessError);
+        const { documentId, url, hasMoved } = browser;
+        return [{ documentId, result: args.length > 0 ? { hasMoved, url, language: 'en' } : url }];
+      },
+    },
+    tabs: {
+      get: async () => ({ active: browser.isActive, windowId: 3 }),
+      captureVisibleTab: async () => browser.capture(),
+    },
+  };
+});
+
+test('captures the current part, then the next one', async () => {
+  const first = await captureCurrent(TAB);
+  assert.deepEqual(first, { pageId: 'doc https://site.test/a', tabId: TAB, imageUrl: 'data:image', language: 'en' });
+  assert.equal((await captureNext(first)).pageId, first.pageId);
+});
+
+test('reports the end of the page', async () => {
+  const first = await captureCurrent(TAB);
+  browser.hasMoved = false;
+  await assert.rejects(captureNext(first), { code: ErrorCode.END_OF_PAGE });
+});
+
+test('notices a new document or address, but ignores section links', async () => {
+  const first = await captureCurrent(TAB);
+  browser.url = 'https://site.test/a#section-2';
+  await captureNext(first);
+  for (const change of [{ url: 'https://site.test/b' }, { url: 'https://site.test/a#/inbox' }, { documentId: 'other' }]) {
+    Object.assign(browser, { url: 'https://site.test/a', documentId: 'doc' }, change);
+    await assert.rejects(captureNext(first), { code: ErrorCode.PAGE_CHANGED });
+  }
+});
+
+test('never returns a picture of another tab', async () => {
+  browser.capture = () => {
+    browser.isActive = false; // the user switches tabs during the capture
+    return 'data:other-tab';
+  };
+  await assert.rejects(captureCurrent(TAB), { code: ErrorCode.PAGE_CHANGED });
+});
+
+test('explains why access was refused', async () => {
+  const first = await captureCurrent(TAB);
+  browser.accessError = 'Cannot access contents of the page';
+  await assert.rejects(captureCurrent(TAB), { code: ErrorCode.PROTECTED_PAGE });
+  await assert.rejects(captureNext(first), { code: ErrorCode.PAGE_CHANGED });
+});
+
+test('waits and retries when captures come too fast', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let attempts = 0;
+  browser.capture = () => {
+    attempts += 1;
+    if (attempts > 1) return 'data:image';
+    setImmediate(() => t.mock.timers.tick(600));
+    throw new Error('This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.');
+  };
+  assert.equal((await captureCurrent(TAB)).imageUrl, 'data:image');
+});
