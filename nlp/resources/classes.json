@@ -1,0 +1,15 @@
+{
+  "art.": ["articolul","articolului","articolele","artistic"],
+  "dr.": ["doctor","doctorul","dreapta"],
+  "cap.": ["capitolul","capitolele","capătul","căpitan"],
+  "p.": ["pagina","pentru","punctul"],
+  "vol.": ["volumul","volume","volum"],
+  "pr.": ["preot","preotul","principal"],
+  "nr.": ["numărul","numărului","numerele"],
+  "sec.": ["secolul","sectorul","secunde"],
+  "min.": ["minute","minim","ministrul"],
+  "m.": ["metri","milioane","masculin"],
+  "s.": ["satul","secolul","sud"],
+  "mun.": ["municipiul","municipiului"],
+  "str.": ["strada","străzii"]
+}
