@@ -8,47 +8,77 @@ Romanian diacritics (ş/ţ -> ș/ț) so the Chrome Extension can work immediatel
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import logging
 import re
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 # Common Romanian/Moldovan abbreviations that end with a dot and must NOT split a sentence.
-NON_SPLITTING_ABBREVS = (
+NON_SPLITTING_ABBREVS = frozenset({
     "art", "alin", "cap", "nr", "mun", "str", "bd", "ap", "dr", "dl", "dna",
     "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel",
     "r-nul", "s.r.l", "î.s", "d.p.d.v", "ș.a.m.d", "ş.a.m.d",
-)
+})
 
 # Legacy cedilla characters frequently found in older Moldovan PDFs and sites.
 CEDILLA_MAP = str.maketrans({"ş": "ș", "ţ": "ț", "Ş": "Ș", "Ţ": "Ț"})
 
 
-def _load_nlp_module() -> Any | None:
-    """Try importing nlp.normalizer without crashing if Participant 2 hasn't merged yet."""
+def _load_nlp_module() -> tuple[Any | None, str | None]:
+    """Import nlp.normalizer if present; return (module, error_message)."""
     try:
-        return importlib.import_module("nlp.normalizer")
-    except ImportError:
-        return None
+        spec = importlib.util.find_spec("nlp.normalizer")
+    except ModuleNotFoundError:
+        return None, None
+    if spec is None:
+        return None, None
+
+    try:
+        return importlib.import_module("nlp.normalizer"), None
+    except Exception as exc:
+        logger.warning("Failed to import nlp.normalizer; using fallback: %s", exc)
+        return None, str(exc)
 
 
 def get_nlp_status() -> str:
     """Report whether the real NLP module or fallback is active."""
-    return "ready (nlp.normalizer)" if _load_nlp_module() is not None else "fallback"
+    module, error = _load_nlp_module()
+    if module is not None:
+        return "ready (nlp.normalizer)"
+    if error:
+        return f"fallback (import error: {error})"
+    return "fallback"
 
 
 def _ends_with_abbreviation(fragment: str) -> bool:
-    """Return True if fragment ends with a known abbreviation or single initial (e.g. 'M.')."""
-    lowered = fragment.rstrip().lower()
-    if re.search(r"(?:^|\s)[a-zA-ZăâîșțĂÂÎȘȚ]\.$", fragment.rstrip()):
+    """Return True if fragment ends with an abbreviation, initial, or list/article number."""
+    stripped = fragment.rstrip()
+    if not stripped:
+        return False
+
+    # Keep standalone list prefixes ('1.') and article headers ('Art. 1.') attached to their body.
+    if re.fullmatch(r"\d{1,3}\.", stripped):
         return True
-    for abbr in NON_SPLITTING_ABBREVS:
-        if lowered.endswith(f"{abbr}."):
-            return True
-    return False
+    if re.fullmatch(r"(?:art|alin|cap|nr|pct)\.\s+\d+[a-z]?\.", stripped, re.IGNORECASE):
+        return True
+
+    # Strip opening punctuation so '("M.' or '„art.' is matched as a standalone token.
+    last_token = stripped.rsplit(None, 1)[-1].lstrip("(\"'«„[").lower()
+    if not last_token.endswith("."):
+        return False
+
+    stem = last_token[:-1]
+    # Single-letter initial (e.g. 'M.' in 'M. Eminescu' or legacy 'Ş.').
+    if len(stem) == 1 and stem.isalpha():
+        return True
+    return stem in NON_SPLITTING_ABBREVS
 
 
-def split_sentences(raw_text: str) -> list[str]:
-    """Split text into sentence chunks without breaking abbreviations, URLs, or numbers."""
-    cleaned = re.sub(r"\s+", " ", raw_text).strip()
+def _split_paragraph(paragraph: str) -> list[str]:
+    """Split one paragraph into sentences without breaking abbreviations or URLs."""
+    cleaned = re.sub(r"\s+", " ", paragraph).strip()
     if not cleaned:
         return []
 
@@ -63,6 +93,15 @@ def split_sentences(raw_text: str) -> list[str]:
             sentences.append(token)
 
     return [s.strip() for s in sentences if s.strip()]
+
+
+def split_sentences(raw_text: str) -> list[str]:
+    """Split text into sentence chunks while preserving blank-line paragraph breaks."""
+    paragraphs = re.split(r"\n\s*\n+", raw_text.strip())
+    sentences: list[str] = []
+    for paragraph in paragraphs:
+        sentences.extend(_split_paragraph(paragraph))
+    return sentences
 
 
 def _fallback_normalize(sentence: str) -> tuple[str, list[dict[str, str]]]:
@@ -96,15 +135,19 @@ def _call_external_normalizer(
 
 def prepare_chunks(raw_text: str, filter_bad_words: bool = True) -> list[dict[str, Any]]:
     """Split raw_text into sentence chunks and normalize each chunk per API contract."""
-    nlp_module = _load_nlp_module()
+    nlp_module, _ = _load_nlp_module()
     sentences = split_sentences(raw_text)
     chunks: list[dict[str, Any]] = []
 
     for idx, sentence in enumerate(sentences):
         if nlp_module is not None:
-            normalized, changes = _call_external_normalizer(
-                nlp_module, sentence, filter_bad_words
-            )
+            try:
+                normalized, changes = _call_external_normalizer(
+                    nlp_module, sentence, filter_bad_words
+                )
+            except Exception as exc:
+                logger.warning("External normalizer failed on chunk %d; using fallback: %s", idx, exc)
+                normalized, changes = _fallback_normalize(sentence)
         else:
             normalized, changes = _fallback_normalize(sentence)
 

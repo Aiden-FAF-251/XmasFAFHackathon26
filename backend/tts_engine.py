@@ -22,6 +22,8 @@ except ImportError:  # Support older piper-tts (<1.9) package name
 MODELS_DIR = Path(__file__).resolve().parent / "models"
 DEFAULT_VOICE = os.getenv("PIPER_VOICE", "liana-medium")
 MAX_CACHE_ITEMS = 256
+# Cap total WAV cache RAM to ~50 MB so an 8 GB laptop stays responsive alongside Gemma 4.
+MAX_CACHE_BYTES = 50 * 1024 * 1024
 
 # Verified open-source Romanian Piper voices (downloaded once during setup, 100% offline after).
 VOICE_CATALOG: dict[str, dict[str, str]] = {
@@ -65,12 +67,16 @@ def _download_file(url: str, target_path: Path) -> None:
     """Stream-download a model file to disk safely using a temporary file."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
-    with httpx.stream("GET", url, follow_redirects=True, timeout=120.0) as resp:
-        resp.raise_for_status()
-        with tmp_path.open("wb") as f:
-            for chunk in resp.iter_bytes(chunk_size=1024 * 256):
-                f.write(chunk)
-    tmp_path.replace(target_path)
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=120.0) as resp:
+            resp.raise_for_status()
+            with tmp_path.open("wb") as f:
+                for chunk in resp.iter_bytes(chunk_size=1024 * 256):
+                    f.write(chunk)
+        tmp_path.replace(target_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def ensure_voice_downloaded(voice_name: str = DEFAULT_VOICE) -> Path:
@@ -90,10 +96,15 @@ def ensure_voice_downloaded(voice_name: str = DEFAULT_VOICE) -> Path:
 
 
 def find_local_model(voice_name: str | None = None) -> tuple[str, Path] | None:
-    """Locate an already-downloaded local ONNX model (no internet required)."""
+    """Locate an already-downloaded local ONNX model + JSON config (no internet required)."""
     custom_path = os.getenv("PIPER_MODEL_PATH")
-    if custom_path and Path(custom_path).exists():
-        return Path(custom_path).stem, Path(custom_path)
+    if custom_path:
+        custom = Path(custom_path)
+        if custom.exists() and Path(f"{custom}.json").exists():
+            return custom.stem, custom
+
+    if voice_name is not None and voice_name not in VOICE_CATALOG:
+        raise ValueError(f"Unknown voice '{voice_name}'. Choose from: {list(VOICE_CATALOG)}")
 
     preferred = voice_name or DEFAULT_VOICE
     order = [preferred, "liana-medium", "mihai-medium", "liana-high"]
@@ -108,20 +119,28 @@ def find_local_model(voice_name: str | None = None) -> tuple[str, Path] | None:
 
 
 class PiperTTSEngine:
-    """Lazy-loading local Piper TTS engine with in-memory WAV cache."""
+    """Lazy-loading local Piper TTS engine with bounded in-memory WAV cache."""
 
     def __init__(self) -> None:
         self._voices: dict[str, PiperVoice] = {}
-        self._active_voice_name: str | None = None
         self._cache: OrderedDict[str, bytes] = OrderedDict()
+        self._cache_bytes = 0
         self._lock = threading.Lock()
 
     def status(self) -> str:
         """Return readiness status for /api/health without triggering downloads."""
         found = find_local_model()
         if found is None:
-            return "missing_model (run ./start.sh or download_voice)"
+            return "missing_model (run ./start.sh or python -m backend.tts_engine)"
         return f"ready ({found[0]})"
+
+    def preload(self) -> str | None:
+        """Load the default local voice into RAM at startup so first /api/speak is instant."""
+        with self._lock:
+            if find_local_model() is None:
+                return None
+            resolved_name, _ = self._get_voice()
+            return resolved_name
 
     def _get_voice(self, voice_name: str | None = None) -> tuple[str, PiperVoice]:
         """Load the ONNX voice once and keep it warm in RAM."""
@@ -134,17 +153,28 @@ class PiperTTSEngine:
         resolved_name, model_path = found
         if resolved_name not in self._voices:
             self._voices[resolved_name] = PiperVoice.load(model_path)
-        self._active_voice_name = resolved_name
         return resolved_name, self._voices[resolved_name]
 
     def _make_cache_key(self, text: str, voice_name: str, speed: float) -> str:
         raw = f"{voice_name}|{speed:.2f}|{text.strip()}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
+    def _store_in_cache(self, cache_key: str, wav_bytes: bytes) -> None:
+        """Insert WAV audio into LRU cache while respecting item count and RAM limits."""
+        if len(wav_bytes) > MAX_CACHE_BYTES:
+            return
+        if cache_key in self._cache:
+            self._cache_bytes -= len(self._cache.pop(cache_key))
+        self._cache[cache_key] = wav_bytes
+        self._cache_bytes += len(wav_bytes)
+        while len(self._cache) > MAX_CACHE_ITEMS or self._cache_bytes > MAX_CACHE_BYTES:
+            _, evicted = self._cache.popitem(last=False)
+            self._cache_bytes -= len(evicted)
+
     def synthesize(
         self, text: str, speed: float = 1.0, voice_name: str | None = None
-    ) -> tuple[bytes, bool]:
-        """Synthesize Romanian text into WAV bytes. Returns (wav_bytes, cache_hit)."""
+    ) -> tuple[bytes, bool, str]:
+        """Synthesize Romanian text into WAV bytes. Returns (wav_bytes, cache_hit, voice_used)."""
         cleaned = text.strip()
         if not cleaned:
             raise ValueError("Cannot synthesize empty text.")
@@ -156,7 +186,7 @@ class PiperTTSEngine:
 
             if cache_key in self._cache:
                 self._cache.move_to_end(cache_key)
-                return self._cache[cache_key], True
+                return self._cache[cache_key], True, resolved_name
 
             # Higher speed means shorter phoneme duration (length_scale = 1 / speed).
             syn_config = SynthesisConfig(length_scale=1.0 / clamped_speed)
@@ -165,10 +195,8 @@ class PiperTTSEngine:
                 voice.synthesize_wav(cleaned, wav_file, syn_config=syn_config)
             wav_bytes = buffer.getvalue()
 
-            self._cache[cache_key] = wav_bytes
-            if len(self._cache) > MAX_CACHE_ITEMS:
-                self._cache.popitem(last=False)
-            return wav_bytes, False
+            self._store_in_cache(cache_key, wav_bytes)
+            return wav_bytes, False, resolved_name
 
 
 tts_engine = PiperTTSEngine()
@@ -179,5 +207,12 @@ if __name__ == "__main__":
     import sys
 
     selected = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_VOICE
-    path = ensure_voice_downloaded(selected)
+    try:
+        path = ensure_voice_downloaded(selected)
+    except Exception as exc:
+        if selected == "mihai-medium":
+            raise
+        print(f"Failed to download '{selected}' ({exc}); falling back to MIT voice 'mihai-medium'...")
+        selected = "mihai-medium"
+        path = ensure_voice_downloaded(selected)
     print(f"Downloaded Piper voice '{selected}' to {path}")

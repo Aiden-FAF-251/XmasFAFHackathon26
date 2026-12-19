@@ -12,16 +12,29 @@ Override via environment variables when needed:
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Any
 
 import httpx
 
+# Use 127.0.0.1 instead of 'localhost' to avoid IPv6 (::1) fallback stalls on macOS/Windows.
 CANDIDATE_SERVERS = (
-    ("lmstudio", "http://localhost:1234", "google/gemma-4-e4b"),
-    ("ollama", "http://localhost:11434", "gemma4:e4b"),
+    ("lmstudio", "http://127.0.0.1:1234", "google/gemma-4-e4b"),
+    ("ollama", "http://127.0.0.1:11434", "gemma4:e4b"),
 )
 MAX_CONTEXT_CHARS = 12000
+MAX_IMAGE_CHARS = 15_000_000
+
+# Prefer Gemma 4 E4B (demo), then E2B (8 GB RAM fallback), then any Gemma 4 model.
+PREFERRED_MODEL_TOKENS = (
+    ("gemma4:e4b", "gemma-4-e4b"),
+    ("gemma4:e2b", "gemma-4-e2b"),
+    ("gemma4", "gemma-4"),
+)
+
+DATA_IMAGE_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$", re.I)
+RAW_BASE64_RE = re.compile(r"^[A-Za-z0-9+/=\s]+$")
 
 SYSTEM_PROMPT = (
     "Ești un asistent local și confidențial pentru citirea documentelor din Republica Moldova "
@@ -31,11 +44,29 @@ SYSTEM_PROMPT = (
 
 
 def _normalize_image_url(image_input: str) -> str:
-    """Accept either a data:image/... URL or raw base64 and return a valid image_url."""
+    """Allow only offline base64 or data:image/...;base64 payloads (blocks SSRF URLs)."""
     cleaned = image_input.strip()
-    if cleaned.startswith(("data:", "http://", "https://")):
+    if not cleaned:
+        raise ValueError("Image payload must not be empty.")
+    if len(cleaned) > MAX_IMAGE_CHARS:
+        raise ValueError("Image payload exceeds the 15 MB base64 limit.")
+    if cleaned.lower().startswith("data:"):
+        if not DATA_IMAGE_RE.match(cleaned):
+            raise ValueError("Invalid data URL; expected 'data:image/<type>;base64,...'.")
         return cleaned
+    if not RAW_BASE64_RE.match(cleaned):
+        raise ValueError("Invalid image payload; send base64 or 'data:image/<type>;base64,...'.")
     return f"data:image/png;base64,{cleaned}"
+
+
+def _pick_preferred_model(models: list[str], default_model: str) -> str:
+    """Pick Gemma 4 E4B -> E2B (8 GB fallback) -> any Gemma 4 -> first loaded model."""
+    for token_group in PREFERRED_MODEL_TOKENS:
+        for model_id in models:
+            lowered = model_id.lower()
+            if any(token in lowered for token in token_group):
+                return model_id
+    return models[0] if models else default_model
 
 
 def _fetch_models(base_url: str, timeout: float = 0.4) -> list[str] | None:
@@ -43,10 +74,15 @@ def _fetch_models(base_url: str, timeout: float = 0.4) -> list[str] | None:
     try:
         resp = httpx.get(f"{base_url}/v1/models", timeout=timeout)
         resp.raise_for_status()
-        items = resp.json().get("data", [])
-        ids = [str(m.get("id", "")) for m in items if m.get("id")]
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            return None
+        items = payload.get("data", [])
+        if not isinstance(items, list):
+            return None
+        ids = [str(m.get("id", "")) for m in items if isinstance(m, dict) and m.get("id")]
         return [mid for mid in ids if "embed" not in mid.lower()]
-    except httpx.HTTPError:
+    except (httpx.HTTPError, ValueError):
         return None
 
 
@@ -54,7 +90,9 @@ class LocalQAEngine:
     """Auto-detecting local client for LM Studio and Ollama (Gemma 4)."""
 
     def __init__(self) -> None:
-        self._env_url = (os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_URL") or "").rstrip("/")
+        raw_url = (os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_URL") or "").strip().rstrip("/")
+        # Strip trailing '/v1' if a user copied an OpenAI-style base URL.
+        self._env_url = raw_url.removesuffix("/v1")
         self._env_model = os.getenv("LLM_MODEL", "").strip()
 
     def _detect_server(self) -> tuple[str, str, list[str]] | None:
@@ -76,10 +114,10 @@ class LocalQAEngine:
             kind, url, models = detected
             if self._env_model:
                 return kind, url, self._env_model
-            if models:
-                return kind, url, models[0]
-            default_model = next((m for k, _, m in CANDIDATE_SERVERS if k == kind), "google/gemma-4-e4b")
-            return kind, url, default_model
+            default_model = next(
+                (m for k, _, m in CANDIDATE_SERVERS if k == kind), "google/gemma-4-e4b"
+            )
+            return kind, url, _pick_preferred_model(models, default_model)
 
         fallback_url = self._env_url or CANDIDATE_SERVERS[0][1]
         fallback_model = self._env_model or CANDIDATE_SERVERS[0][2]
@@ -91,7 +129,9 @@ class LocalQAEngine:
         if detected is None:
             return "offline (start LM Studio on :1234 or Ollama on :11434)"
         kind, _, models = detected
-        chosen = self._env_model or (models[0] if models else "no_model_loaded")
+        chosen = self._env_model or (
+            _pick_preferred_model(models, "no_model_loaded") if models else "no_model_loaded"
+        )
         return f"ready ({kind}: {chosen})"
 
     def _build_messages(
@@ -127,14 +167,21 @@ class LocalQAEngine:
                 resp = httpx.post(url, json=retry_payload, timeout=120.0)
             resp.raise_for_status()
             return resp.json()
-        except httpx.ConnectError as exc:
+        except httpx.TimeoutException as exc:
+            raise TimeoutError(
+                f"Local LLM server at {base_url} timed out after 120s. "
+                "Try a shorter page or gemma4:e2b on 8 GB RAM."
+            ) from exc
+        except httpx.RequestError as exc:
             raise ConnectionError(
                 f"Local LLM server is not reachable at {base_url}. "
-                "Start LM Studio (localhost:1234) or Ollama (localhost:11434)."
+                "Start LM Studio (127.0.0.1:1234) or Ollama (127.0.0.1:11434)."
             ) from exc
         except httpx.HTTPStatusError as exc:
             detail = exc.response.text[:300]
             raise RuntimeError(f"LLM server returned HTTP {exc.response.status_code}: {detail}") from exc
+        except ValueError as exc:
+            raise RuntimeError("Local LLM server returned invalid JSON.") from exc
 
     def ask(
         self,
@@ -158,7 +205,8 @@ class LocalQAEngine:
         latency_ms = int((time.perf_counter() - started) * 1000)
 
         choices = data.get("choices", [])
-        answer = choices[0].get("message", {}).get("content", "").strip() if choices else ""
+        message = (choices[0].get("message") or {}) if choices and isinstance(choices[0], dict) else {}
+        answer = (message.get("content") or "").strip()
         return {
             "answer": answer,
             "latency_ms": latency_ms,
@@ -170,13 +218,23 @@ class LocalQAEngine:
         kind, base_url, model_name = self._resolve_target()
         started = time.perf_counter()
 
-        if kind == "ollama":
-            resp = httpx.post(
-                f"{base_url}/api/generate",
-                json={"model": model_name, "prompt": "", "keep_alive": -1},
-                timeout=120.0,
-            )
-            resp.raise_for_status()
+        # Also detect Ollama when configured via OLLAMA_URL / LLM_BASE_URL on port 11434.
+        is_ollama = kind == "ollama" or ":11434" in base_url
+        if is_ollama:
+            try:
+                resp = httpx.post(
+                    f"{base_url}/api/generate",
+                    json={"model": model_name, "prompt": "", "keep_alive": -1},
+                    timeout=120.0,
+                )
+                resp.raise_for_status()
+            except httpx.TimeoutException as exc:
+                raise TimeoutError(f"Ollama pre-warm at {base_url} timed out after 120s.") from exc
+            except httpx.HTTPStatusError as exc:
+                detail = exc.response.text[:300]
+                raise RuntimeError(
+                    f"Ollama pre-warm returned HTTP {exc.response.status_code}: {detail}"
+                ) from exc
         else:
             self._post_completion(
                 base_url,
