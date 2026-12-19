@@ -25,6 +25,8 @@ backend/models/
 *.mp3
 *.ogg
 *.m4a
+*.flac
+*.webm
 
 # Node / Frontend
 node_modules/

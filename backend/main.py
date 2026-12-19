@@ -3,12 +3,13 @@
 from contextlib import asynccontextmanager
 import logging
 import os
+import re
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from backend.nlp_bridge import get_nlp_status, prepare_chunks
@@ -19,23 +20,101 @@ from backend.tts_engine import tts_engine
 logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
+MAX_BODY_BYTES = 26 * 1024 * 1024
 # Restrict CORS to browser extensions and localhost so untrusted websites cannot call our local API.
 LOCAL_ORIGIN_REGEX = (
     r"^(chrome-extension://[a-z0-9-]+|moz-extension://[a-z0-9-]+|"
     r"https?://(localhost|127\.0\.0\.1)(:\d+)?)$"
 )
+_LOCAL_ORIGIN_PATTERN = re.compile(LOCAL_ORIGIN_REGEX)
+EXTENSION_ORIGIN = os.getenv("EXTENSION_ORIGIN", "").strip()
 EXTRA_CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv("CORS_ALLOW_ORIGINS", "").split(",")
     if origin.strip()
 ]
+if EXTENSION_ORIGIN and EXTENSION_ORIGIN not in EXTRA_CORS_ORIGINS:
+    EXTRA_CORS_ORIGINS.append(EXTENSION_ORIGIN)
+
+
+class _PayloadTooLargeError(Exception):
+    """Internal signal raised when a streamed request body exceeds MAX_BODY_BYTES."""
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    return origin in EXTRA_CORS_ORIGINS or bool(_LOCAL_ORIGIN_PATTERN.fullmatch(origin))
+
+
+class RequestGuardMiddleware:
+    """Reject untrusted cross-site Origins (CSRF) and cap request body size before parsing."""
+
+    def __init__(self, asgi_app: Any) -> None:
+        self.app = asgi_app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers") or [])
+        raw_origin = headers.get(b"origin")
+        if raw_origin is not None:
+            origin = raw_origin.decode("latin-1").strip()
+            if not _is_allowed_origin(origin):
+                resp = JSONResponse({"detail": "Origin not allowed."}, status_code=403)
+                await resp(scope, receive, send)
+                return
+
+        raw_length = headers.get(b"content-length")
+        if raw_length is not None:
+            try:
+                content_length = int(raw_length.decode("latin-1").strip())
+            except ValueError:
+                resp = JSONResponse({"detail": "Invalid Content-Length header."}, status_code=400)
+                await resp(scope, receive, send)
+                return
+            if content_length > MAX_BODY_BYTES:
+                resp = JSONResponse(
+                    {"detail": "Request body exceeds the 26 MB limit."},
+                    status_code=413,
+                )
+                await resp(scope, receive, send)
+                return
+
+        received_bytes = 0
+        response_started = False
+
+        async def limited_receive() -> dict[str, Any]:
+            nonlocal received_bytes
+            message = await receive()
+            if message["type"] == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > MAX_BODY_BYTES:
+                    raise _PayloadTooLargeError()
+            return message
+
+        async def tracked_send(message: dict[str, Any]) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except _PayloadTooLargeError:
+            if not response_started:
+                resp = JSONResponse(
+                    {"detail": "Request body exceeds the 26 MB limit."},
+                    status_code=413,
+                )
+                await resp(scope, receive, send)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Preload local Piper ONNX voice on startup so the first /api/speak call is fast."""
     try:
-        tts_engine.preload()
+        await run_in_threadpool(tts_engine.preload)
     except Exception as exc:
         logger.warning("Skipping Piper voice preload on startup: %s", exc)
     yield
@@ -58,6 +137,8 @@ app.add_middleware(
     # Expose custom headers so popup.js can inspect cache hits and active voice.
     expose_headers=["X-Audio-Cache", "X-Voice-Used"],
 )
+# Added last so it runs outermost: blocks CSRF Origins and oversized bodies before parsing.
+app.add_middleware(RequestGuardMiddleware)
 
 
 class PrepareRequest(BaseModel):
@@ -153,9 +234,16 @@ def speak_text(payload: SpeakRequest) -> Response:
             voice_name=payload.voice,
         )
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("Piper voice model missing: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Local Romanian Piper voice model is not installed.",
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (RuntimeError, OSError) as exc:
+        logger.exception("Piper TTS synthesis failed")
+        raise HTTPException(status_code=503, detail="Local TTS synthesis failed.") from exc
 
     return Response(
         content=wav_bytes,
@@ -201,9 +289,14 @@ def prewarm_llm() -> dict[str, Any]:
     try:
         return qa_engine.prewarm()
     except TimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
+        logger.warning("Local LLM pre-warm timed out: %s", exc)
+        raise HTTPException(status_code=504, detail="Local LLM pre-warm timed out.") from exc
+    except ConnectionError as exc:
+        logger.warning("Local LLM unreachable during pre-warm: %s", exc)
+        raise HTTPException(status_code=503, detail="Local LLM server is not reachable.") from exc
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Local LLM pre-warm failed: {exc}") from exc
+        logger.exception("Local LLM pre-warm failed")
+        raise HTTPException(status_code=503, detail="Local LLM pre-warm failed.") from exc
 
 
 @app.post("/api/transcribe")
@@ -230,8 +323,13 @@ async def transcribe_audio(
             language=language,
         )
     except ImportError as exc:
-        raise HTTPException(status_code=501, detail=str(exc)) from exc
+        logger.warning("Optional STT package missing: %s", exc)
+        raise HTTPException(
+            status_code=501,
+            detail="Optional STT package 'faster-whisper' is not installed.",
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("Local STT unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="Local Whisper STT model is unavailable.") from exc

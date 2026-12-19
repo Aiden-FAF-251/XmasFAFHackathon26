@@ -7,9 +7,9 @@ faster-whisper unless voice questions are enabled.
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 from pathlib import Path
-import tempfile
 import threading
 import time
 from typing import Any
@@ -62,7 +62,8 @@ class WhisperSTTEngine:
         if self._model is None:
             from faster_whisper import WhisperModel
 
-            # Try local cache first so Airplane Mode never stalls on HuggingFace checks.
+            # Strictly offline by default so /api/transcribe never triggers HuggingFace downloads.
+            allow_download = os.getenv("STT_ALLOW_DOWNLOAD") == "1"
             try:
                 self._model = WhisperModel(
                     self.model_size,
@@ -70,7 +71,12 @@ class WhisperSTTEngine:
                     compute_type="int8",
                     local_files_only=True,
                 )
-            except Exception:
+            except Exception as local_exc:
+                if not allow_download:
+                    raise RuntimeError(
+                        f"Whisper model '{self.model_size}' is not cached locally. "
+                        "Pre-download it once while online (or set STT_ALLOW_DOWNLOAD=1)."
+                    ) from local_exc
                 try:
                     self._model = WhisperModel(
                         self.model_size,
@@ -79,8 +85,7 @@ class WhisperSTTEngine:
                     )
                 except Exception as exc:
                     raise RuntimeError(
-                        f"Whisper model '{self.model_size}' is not cached locally and could not "
-                        "be downloaded (offline mode?). Pre-download it once while online."
+                        f"Whisper model '{self.model_size}' could not be downloaded."
                     ) from exc
         return self._model
 
@@ -94,30 +99,28 @@ class WhisperSTTEngine:
         if not audio_bytes:
             raise ValueError("Uploaded audio file is empty.")
 
-        suffix = _safe_audio_suffix(filename)
+        _safe_audio_suffix(filename)
         lang = _normalize_language(language)
         started = time.perf_counter()
 
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(audio_bytes)
-            tmp_path = Path(tmp.name)
-
-        try:
-            with self._lock:
-                model = self._get_model()
-                try:
-                    segments, info = model.transcribe(
-                        str(tmp_path),
-                        language=lang,
-                        vad_filter=True,
-                    )
-                    text = " ".join(seg.text.strip() for seg in segments).strip()
-                except (ImportError, ValueError, RuntimeError):
-                    raise
-                except Exception as exc:
+        audio_stream = io.BytesIO(audio_bytes)
+        with self._lock:
+            model = self._get_model()
+            try:
+                segments, info = model.transcribe(
+                    audio_stream,
+                    language=lang,
+                    vad_filter=True,
+                )
+                text = " ".join(seg.text.strip() for seg in segments).strip()
+            except (ImportError, ValueError, RuntimeError, MemoryError):
+                raise
+            except (OSError, EOFError) as exc:
+                raise ValueError(f"Could not decode uploaded audio: {exc}") from exc
+            except Exception as exc:
+                if type(exc).__module__.startswith("av"):
                     raise ValueError(f"Could not decode uploaded audio: {exc}") from exc
-        finally:
-            tmp_path.unlink(missing_ok=True)
+                raise
 
         latency_ms = int((time.perf_counter() - started) * 1000)
         detected_lang = getattr(info, "language", lang or "ro")

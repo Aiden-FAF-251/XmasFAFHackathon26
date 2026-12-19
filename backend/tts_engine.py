@@ -15,9 +15,15 @@ import httpx
 try:
     from piper_tts.config import SynthesisConfig
     from piper_tts.voice import PiperVoice
-except ImportError:  # Support older piper-tts (<1.9) package name
-    from piper.config import SynthesisConfig
-    from piper.voice import PiperVoice
+except ImportError:  # Support older piper-tts (<1.9) package name or optional install in tests
+    try:
+        from piper.voice import PiperVoice
+    except ImportError:
+        PiperVoice = None  # type: ignore[assignment]
+    try:
+        from piper.config import SynthesisConfig
+    except ImportError:
+        SynthesisConfig = None  # type: ignore[assignment]
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
 DEFAULT_VOICE = os.getenv("PIPER_VOICE", "liana-medium")
@@ -97,11 +103,12 @@ def ensure_voice_downloaded(voice_name: str = DEFAULT_VOICE) -> Path:
 
 def find_local_model(voice_name: str | None = None) -> tuple[str, Path] | None:
     """Locate an already-downloaded local ONNX model + JSON config (no internet required)."""
-    custom_path = os.getenv("PIPER_MODEL_PATH")
-    if custom_path:
-        custom = Path(custom_path)
-        if custom.exists() and Path(f"{custom}.json").exists():
-            return custom.stem, custom
+    if voice_name is None:
+        custom_path = os.getenv("PIPER_MODEL_PATH")
+        if custom_path:
+            custom = Path(custom_path)
+            if custom.exists() and Path(f"{custom}.json").exists():
+                return custom.stem, custom
 
     if voice_name is not None and voice_name not in VOICE_CATALOG:
         raise ValueError(f"Unknown voice '{voice_name}'. Choose from: {list(VOICE_CATALOG)}")
@@ -123,6 +130,7 @@ class PiperTTSEngine:
 
     def __init__(self) -> None:
         self._voices: dict[str, PiperVoice] = {}
+        self._voice_locks: dict[str, threading.Lock] = {}
         self._cache: OrderedDict[str, bytes] = OrderedDict()
         self._cache_bytes = 0
         self._lock = threading.Lock()
@@ -144,6 +152,10 @@ class PiperTTSEngine:
 
     def _get_voice(self, voice_name: str | None = None) -> tuple[str, PiperVoice]:
         """Load the ONNX voice once and keep it warm in RAM."""
+        if PiperVoice is None:
+            raise RuntimeError(
+                "Package 'piper-tts' is not installed. Run: pip install -r backend/requirements.txt"
+            )
         found = find_local_model(voice_name)
         if found is None:
             raise FileNotFoundError(
@@ -153,6 +165,8 @@ class PiperTTSEngine:
         resolved_name, model_path = found
         if resolved_name not in self._voices:
             self._voices[resolved_name] = PiperVoice.load(model_path)
+        if resolved_name not in self._voice_locks:
+            self._voice_locks[resolved_name] = threading.Lock()
         return resolved_name, self._voices[resolved_name]
 
     def _make_cache_key(self, text: str, voice_name: str, speed: float) -> str:
@@ -182,21 +196,34 @@ class PiperTTSEngine:
         clamped_speed = max(0.5, min(2.0, speed))
         with self._lock:
             resolved_name, voice = self._get_voice(voice_name)
+            voice_lock = self._voice_locks[resolved_name]
             cache_key = self._make_cache_key(cleaned, resolved_name, clamped_speed)
 
             if cache_key in self._cache:
                 self._cache.move_to_end(cache_key)
                 return self._cache[cache_key], True, resolved_name
 
+        # Serialize synthesis per voice without holding the global cache lock.
+        with voice_lock:
+            with self._lock:
+                if cache_key in self._cache:
+                    self._cache.move_to_end(cache_key)
+                    return self._cache[cache_key], True, resolved_name
+
             # Higher speed means shorter phoneme duration (length_scale = 1 / speed).
-            syn_config = SynthesisConfig(length_scale=1.0 / clamped_speed)
+            length_scale = 1.0 / clamped_speed
             buffer = io.BytesIO()
             with wave.open(buffer, "wb") as wav_file:
-                voice.synthesize_wav(cleaned, wav_file, syn_config=syn_config)
+                if SynthesisConfig is not None and hasattr(voice, "synthesize_wav"):
+                    syn_config = SynthesisConfig(length_scale=length_scale)
+                    voice.synthesize_wav(cleaned, wav_file, syn_config=syn_config)
+                else:
+                    voice.synthesize(cleaned, wav_file, length_scale=length_scale)
             wav_bytes = buffer.getvalue()
 
+        with self._lock:
             self._store_in_cache(cache_key, wav_bytes)
-            return wav_bytes, False, resolved_name
+        return wav_bytes, False, resolved_name
 
 
 tts_engine = PiperTTSEngine()

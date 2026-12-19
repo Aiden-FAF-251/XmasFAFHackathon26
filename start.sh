@@ -19,15 +19,19 @@ if [ ! -x "venv/bin/python" ]; then
 fi
 
 # Install dependencies only if core packages are missing (keeps Airplane Mode working).
-# Support both newer 'piper_tts' (>=1.9) and older 'piper' (<1.9) module names.
-if ! ./venv/bin/python -c "import fastapi, uvicorn, httpx, multipart
+# Support both newer 'python_multipart'/'piper_tts' and older 'multipart'/'piper' module names.
+if ! ./venv/bin/python -c "import fastapi, uvicorn, httpx
+try:
+    import python_multipart
+except ImportError:
+    import multipart
 try:
     import piper_tts
 except ImportError:
     import piper
 " 2>/dev/null; then
   echo "[2/3] Installing backend dependencies..."
-  ./venv/bin/pip install --upgrade pip
+  ./venv/bin/pip install --upgrade pip >/dev/null 2>&1 || true
   ./venv/bin/pip install -r backend/requirements.txt
 else
   echo "[2/3] Backend dependencies already installed (offline-ready)."

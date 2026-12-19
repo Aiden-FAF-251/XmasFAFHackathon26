@@ -1,11 +1,13 @@
 """Standalone smoke and regression test suite for Participant 1's backend endpoints.
 
 Run from repository root:
-    ./venv/bin/python backend/test_api.py
+    ./venv/bin/python backend/test_api.py          # macOS / Linux
+    venv\\Scripts\\python.exe backend\\test_api.py   # Windows
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import io
 from pathlib import Path
 import sys
@@ -22,13 +24,54 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.main import MAX_AUDIO_BYTES, app  # noqa: E402
-from backend.qa_engine import _pick_preferred_model  # noqa: E402
+from backend.qa_engine import _pick_preferred_model, qa_engine  # noqa: E402
 from backend.stt_engine import _safe_audio_suffix  # noqa: E402
+from backend.tts_engine import VOICE_CATALOG, tts_engine  # noqa: E402
 
-client = TestClient(app)
+
+def _write_dummy_wav(wav_file: wave.Wave_write) -> None:
+    """Write a minimal valid 16-bit mono WAV payload into an open wave writer."""
+    wav_file.setnchannels(1)
+    wav_file.setsampwidth(2)
+    wav_file.setframerate(22050)
+    wav_file.writeframes(b"\x00\x00" * 160)
 
 
-def test_health_and_cors() -> None:
+class _FakePiperVoice:
+    """Offline stand-in for PiperVoice so tests run without piper-tts or .onnx files."""
+
+    def synthesize_wav(self, _text: str, wav_file: wave.Wave_write, **_kwargs) -> None:
+        _write_dummy_wav(wav_file)
+
+    def synthesize(self, _text: str, wav_file: wave.Wave_write, **_kwargs) -> None:
+        _write_dummy_wav(wav_file)
+
+
+def _clear_qa_cache() -> None:
+    """Reset any short-lived server-detection cache between mocked backend tests."""
+    if hasattr(qa_engine, "invalidate_cache"):
+        qa_engine.invalidate_cache()
+
+
+@contextmanager
+def _patch_qa_http(fake_get, fake_post=None):
+    """Patch qa_engine's dedicated httpx.Client without affecting FastAPI TestClient."""
+    _clear_qa_cache()
+    patches = [patch.object(qa_engine._client, "get", side_effect=fake_get)]
+    if fake_post is not None:
+        patches.append(patch.object(qa_engine._client, "post", side_effect=fake_post))
+
+    for p in patches:
+        p.start()
+    try:
+        yield
+    finally:
+        for p in reversed(patches):
+            p.stop()
+        _clear_qa_cache()
+
+
+def test_health_cors_and_body_limit(client: TestClient) -> None:
     resp = client.get(
         "/api/health",
         headers={"Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop"},
@@ -44,13 +87,28 @@ def test_health_and_cors() -> None:
     exposed = resp.headers.get("access-control-expose-headers", "")
     assert "X-Audio-Cache" in exposed and "X-Voice-Used" in exposed
 
-    # Untrusted external websites must NOT receive CORS permission to hit localhost:8000.
-    untrusted = client.get("/api/health", headers={"Origin": "https://evil.example"})
-    assert "access-control-allow-origin" not in untrusted.headers
-    print("[PASS] GET /api/health + CORS allow/block + exposed headers")
+    # Untrusted external websites must be rejected (403 CSRF guard) and get no CORS header.
+    untrusted_get = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert untrusted_get.status_code == 403, untrusted_get.text
+    assert "access-control-allow-origin" not in untrusted_get.headers
+
+    untrusted_post = client.post("/api/prewarm", headers={"Origin": "https://evil.example"})
+    assert untrusted_post.status_code == 403, untrusted_post.text
+
+    # Oversized Content-Length must be rejected with 413 before parsing the body.
+    too_big = client.post(
+        "/api/prepare",
+        content=b"{}",
+        headers={
+            "Content-Type": "application/json",
+            "Content-Length": str(30 * 1024 * 1024),
+        },
+    )
+    assert too_big.status_code == 413, too_big.text
+    print("[PASS] GET /api/health + CORS/CSRF 403 + 413 body limit + exposed headers")
 
 
-def test_prepare() -> None:
+def test_prepare(client: TestClient) -> None:
     resp = client.post(
         "/api/prepare",
         json={
@@ -99,6 +157,28 @@ def test_prepare() -> None:
     assert art_end.status_code == 200
     assert len(art_end.json()["chunks"]) == 2, art_end.json()["chunks"]
 
+    # Long unpunctuated text (>5,000 chars) must be split into chunks safe for /api/speak.
+    long_text = "cuvant " * 900  # ~6,300 chars
+    long_resp = client.post("/api/prepare", json={"text": long_text})
+    assert long_resp.status_code == 200, long_resp.text
+    long_chunks = long_resp.json()["chunks"]
+    assert len(long_chunks) >= 2
+    assert all(len(c["normalized"]) <= 5_000 for c in long_chunks)
+
+    # Verify filter_bad_words flag is forwarded to an external nlp.normalizer.
+    seen_flags: list[bool] = []
+
+    def fake_normalize(text: str, filter_bad_words: bool = True):
+        seen_flags.append(filter_bad_words)
+        return {"normalized": text, "changes": []}
+
+    mock_nlp = SimpleNamespace(normalize_text=fake_normalize)
+    with patch("backend.nlp_bridge._load_nlp_module", return_value=(mock_nlp, None)):
+        r_on = client.post("/api/prepare", json={"text": "Test.", "filter_bad_words": True})
+        r_off = client.post("/api/prepare", json={"text": "Test.", "filter_bad_words": False})
+        assert r_on.status_code == 200 and r_off.status_code == 200
+        assert seen_flags == [True, False]
+
     # If external nlp.normalizer crashes on one chunk, /api/prepare must fall back gracefully.
     broken_nlp = SimpleNamespace(normalize_text=MagicMock(side_effect=KeyError("boom")))
     with patch("backend.nlp_bridge._load_nlp_module", return_value=(broken_nlp, None)):
@@ -108,35 +188,62 @@ def test_prepare() -> None:
 
     empty_resp = client.post("/api/prepare", json={"text": "   "})
     assert empty_resp.status_code == 400
-    print("[PASS] POST /api/prepare (abbreviations, word boundaries, paragraphs, fallback)")
+    print("[PASS] POST /api/prepare (abbreviations, >5k split, bad_words flag, fallback)")
 
 
-def test_speak() -> None:
+def test_speak(client: TestClient) -> None:
     phrase = "Bună ziua din municipiul Chișinău!"
-    resp1 = client.post("/api/speak", json={"text": phrase})
-    assert resp1.status_code == 200, resp1.text
-    assert resp1.headers["content-type"] == "audio/wav"
-    assert resp1.headers.get("x-voice-used")
+    fake_voice = _FakePiperVoice()
 
-    with wave.open(io.BytesIO(resp1.content), "rb") as wav_file:
-        assert wav_file.getnframes() > 0
+    def fake_find_local_model(voice_name: str | None = None):
+        if voice_name is not None and voice_name not in VOICE_CATALOG:
+            raise ValueError(f"Unknown voice '{voice_name}'.")
+        return (voice_name or "liana-medium", Path("fake-model.onnx"))
 
-    resp2 = client.post("/api/speak", json={"text": phrase})
-    assert resp2.status_code == 200
-    assert resp2.headers["x-audio-cache"] == "HIT"
+    tts_engine._cache.clear()
+    tts_engine._voices.clear()
+    if hasattr(tts_engine, "_cache_bytes"):
+        tts_engine._cache_bytes = 0
 
-    empty_resp = client.post("/api/speak", json={"text": ""})
-    assert empty_resp.status_code == 400
+    fake_piper_cls = SimpleNamespace(load=lambda _path: fake_voice)
+    with patch("backend.tts_engine.find_local_model", side_effect=fake_find_local_model), patch(
+        "backend.tts_engine.PiperVoice", fake_piper_cls
+    ):
+        resp1 = client.post("/api/speak", json={"text": phrase, "speed": 1.0})
+        assert resp1.status_code == 200, resp1.text
+        assert resp1.headers["content-type"] == "audio/wav"
+        assert resp1.headers.get("x-audio-cache") == "MISS"
+        assert resp1.headers.get("x-voice-used") == "liana-medium"
 
-    bad_voice = client.post("/api/speak", json={"text": phrase, "voice": "nonexistent"})
-    assert bad_voice.status_code == 400
-    print("[PASS] POST /api/speak (WAV synthesis, cache HIT, voice validation)")
+        with wave.open(io.BytesIO(resp1.content), "rb") as wav_file:
+            assert wav_file.getnframes() > 0
+
+        resp2 = client.post("/api/speak", json={"text": phrase, "speed": 1.0})
+        assert resp2.status_code == 200
+        assert resp2.headers["x-audio-cache"] == "HIT"
+        assert resp2.headers.get("x-voice-used") == "liana-medium"
+
+        # Speed bounds validation (0.5..2.0).
+        assert client.post("/api/speak", json={"text": phrase, "speed": 0.5}).status_code == 200
+        assert client.post("/api/speak", json={"text": phrase, "speed": 0.1}).status_code == 422
+        assert client.post("/api/speak", json={"text": phrase, "speed": 3.0}).status_code == 422
+
+        empty_resp = client.post("/api/speak", json={"text": ""})
+        assert empty_resp.status_code == 400
+
+        bad_voice = client.post("/api/speak", json={"text": phrase, "voice": "nonexistent"})
+        assert bad_voice.status_code == 400
+    print("[PASS] POST /api/speak (mocked WAV synthesis, MISS->HIT, speed 422, voice validation)")
 
 
-def test_ask_lmstudio_vision_and_security() -> None:
+def test_ask_lmstudio_vision_and_security(client: TestClient) -> None:
     # Model priority: gemma4:e4b > gemma4:e2b (8 GB fallback) > other models.
     assert _pick_preferred_model(["llama3.2", "gemma4:e2b", "gemma4:e4b"], "default") == "gemma4:e4b"
     assert _pick_preferred_model(["llama3.2", "gemma4:e2b"], "default") == "gemma4:e2b"
+
+    # Empty question must fail with 400 before contacting any local LLM.
+    empty_q = client.post("/api/ask", json={"page_text": "Art. 1...", "question": "   "})
+    assert empty_q.status_code == 400
 
     seen_payloads: list[dict] = []
 
@@ -157,9 +264,13 @@ def test_ask_lmstudio_vision_and_security() -> None:
     def fake_post(_url: str, json: dict | None = None, **_kwargs):
         seen_payloads.append(json or {})
         mock = MagicMock()
-        # Simulate a server that rejects reasoning_effort on the Vision call.
+        # Simulate HTTP 400 rejection of reasoning_effort on Vision call.
         if len(seen_payloads) == 2 and json and "reasoning_effort" in json:
             mock.status_code = 400
+            return mock
+        # Simulate HTTP 422 rejection of reasoning_effort on the 3rd request.
+        if len(seen_payloads) == 4 and json and "reasoning_effort" in json:
+            mock.status_code = 422
             return mock
         mock.status_code = 200
         mock.raise_for_status.return_value = None
@@ -169,9 +280,7 @@ def test_ask_lmstudio_vision_and_security() -> None:
         }
         return mock
 
-    with patch("backend.qa_engine.httpx.get", side_effect=fake_get), patch(
-        "backend.qa_engine.httpx.post", side_effect=fake_post
-    ):
+    with _patch_qa_http(fake_get, fake_post):
         resp_text = client.post(
             "/api/ask",
             json={"page_text": "Art. 1...", "question": "Rezumă pagina."},
@@ -191,12 +300,13 @@ def test_ask_lmstudio_vision_and_security() -> None:
         img_part = seen_payloads[-1]["messages"][1]["content"][1]
         assert img_part["image_url"]["url"] == "data:image/png;base64,AAAA"
 
-        # Whitespace-only image_base64 with valid page_text must be treated as text-only Q&A.
-        blank_img = client.post(
+        # HTTP 422 rejection of reasoning_effort must also retry cleanly without it.
+        resp_422_retry = client.post(
             "/api/ask",
             json={"page_text": "Art. 1...", "question": "Rezumă.", "image_base64": "   "},
         )
-        assert blank_img.status_code == 200, blank_img.text
+        assert resp_422_retry.status_code == 200, resp_422_retry.text
+        assert "reasoning_effort" not in seen_payloads[-1]
 
         # SSRF / allowlist guard: remote, file://, gopher://, and non-base64 payloads must fail.
         for bad_img in ("https://evil.example/a.png", "file:///etc/passwd", "gopher://127.0.0.1"):
@@ -206,27 +316,40 @@ def test_ask_lmstudio_vision_and_security() -> None:
             )
             assert bad_resp.status_code == 400, bad_img
 
+    # Empty LLM answer must return 502 instead of HTTP 200 with "".
+    def fake_empty_post(_url: str, json: dict | None = None, **_kwargs):
+        mock = MagicMock()
+        mock.status_code = 200
+        mock.raise_for_status.return_value = None
+        mock.json.return_value = {"model": "google/gemma-4-e4b", "choices": [{"message": {"content": "   "}}]}
+        return mock
+
+    with _patch_qa_http(fake_get, fake_empty_post):
+        empty_ans = client.post("/api/ask", json={"page_text": "Art. 1...", "question": "Rezumă."})
+        assert empty_ans.status_code == 502, empty_ans.text
+
     # Non-JSON service on port 1234 must not crash /api/health.
     bad_json_resp = MagicMock()
     bad_json_resp.raise_for_status.return_value = None
     bad_json_resp.json.side_effect = ValueError("not json")
-    with patch("backend.qa_engine.httpx.get", return_value=bad_json_resp):
+    with _patch_qa_http(lambda *_a, **_kw: bad_json_resp):
         assert client.get("/api/health").status_code == 200
 
     # Timeout from local LLM should return 504 cleanly instead of crashing with 500.
-    with patch("backend.qa_engine.httpx.get", side_effect=fake_get), patch(
-        "backend.qa_engine.httpx.post", side_effect=httpx.ReadTimeout("timed out")
-    ):
+    def raise_timeout(*_a, **_kw):
+        raise httpx.ReadTimeout("timed out")
+
+    with _patch_qa_http(fake_get, raise_timeout):
         timed_out = client.post(
             "/api/ask",
             json={"page_text": "Art. 1...", "question": "Rezumă."},
         )
         assert timed_out.status_code == 504
 
-    print("[PASS] POST /api/ask (Gemma 4 priority, Vision, SSRF block, 504 timeout)")
+    print("[PASS] POST /api/ask (Gemma 4 priority, Vision, 422 retry, empty 502, SSRF, 504)")
 
 
-def test_prewarm_ollama() -> None:
+def test_prewarm_ollama(client: TestClient) -> None:
     captured: dict = {}
 
     def fake_get(url: str, **_kwargs):
@@ -244,24 +367,29 @@ def test_prewarm_ollama() -> None:
         mock.raise_for_status.return_value = None
         return mock
 
-    with patch("backend.qa_engine.httpx.get", side_effect=fake_get), patch(
-        "backend.qa_engine.httpx.post", side_effect=fake_post
-    ):
+    with _patch_qa_http(fake_get, fake_post):
         resp = client.post("/api/prewarm")
         assert resp.status_code == 200, resp.text
         assert captured["url"].endswith("/api/generate")
         assert captured["json"]["keep_alive"] == -1
         assert captured["json"]["model"] == "gemma4:e4b"
 
-    with patch("backend.qa_engine.httpx.get", side_effect=fake_get), patch(
-        "backend.qa_engine.httpx.post", side_effect=httpx.ReadTimeout("timed out")
-    ):
+    def raise_timeout(*_a, **_kw):
+        raise httpx.ReadTimeout("timed out")
+
+    with _patch_qa_http(fake_get, raise_timeout):
         assert client.post("/api/prewarm").status_code == 504
 
-    print("[PASS] POST /api/prewarm (Ollama keep_alive=-1 + 504 timeout)")
+    def raise_connect_err(*_a, **_kw):
+        raise httpx.ConnectError("connection refused")
+
+    with _patch_qa_http(fake_get, raise_connect_err):
+        assert client.post("/api/prewarm").status_code == 503
+
+    print("[PASS] POST /api/prewarm (Ollama keep_alive=-1, 504 timeout, 503 connect error)")
 
 
-def test_transcribe() -> None:
+def test_transcribe(client: TestClient) -> None:
     assert _safe_audio_suffix("../../evil.exe") == ".wav"
     assert _safe_audio_suffix("voice.WEBM") == ".webm"
 
@@ -287,6 +415,17 @@ def test_transcribe() -> None:
     )
     assert empty.status_code == 400
 
+    # Missing optional faster-whisper dependency must return 501.
+    with patch(
+        "backend.stt_engine.stt_engine._get_model",
+        side_effect=ImportError("faster-whisper is not installed"),
+    ):
+        missing_stt = client.post(
+            "/api/transcribe",
+            files={"file": ("voice.wav", b"RIFF0000WAVE", "audio/wav")},
+        )
+        assert missing_stt.status_code == 501, missing_stt.text
+
     # Corrupted audio decoding error must return 400 instead of unhandled 500.
     corrupt_model = MagicMock()
     corrupt_model.transcribe.side_effect = OSError("Invalid data found when processing input")
@@ -302,14 +441,19 @@ def test_transcribe() -> None:
         files={"file": ("big.wav", b"0" * (MAX_AUDIO_BYTES + 1), "audio/wav")},
     )
     assert oversized.status_code == 413
-    print("[PASS] POST /api/transcribe (suffix allowlist, auto lang, corrupt 400, 413 limit)")
+    print("[PASS] POST /api/transcribe (suffix allowlist, auto lang, 501 missing, corrupt 400, 413)")
+
+
+def main() -> None:
+    with TestClient(app) as client:
+        test_health_cors_and_body_limit(client)
+        test_prepare(client)
+        test_speak(client)
+        test_ask_lmstudio_vision_and_security(client)
+        test_prewarm_ollama(client)
+        test_transcribe(client)
+    print("\nAll backend smoke & regression tests passed!")
 
 
 if __name__ == "__main__":
-    test_health_and_cors()
-    test_prepare()
-    test_speak()
-    test_ask_lmstudio_vision_and_security()
-    test_prewarm_ollama()
-    test_transcribe()
-    print("\nAll backend smoke & regression tests passed!")
+    main()
