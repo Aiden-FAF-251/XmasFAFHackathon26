@@ -2,13 +2,14 @@
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from backend.nlp_bridge import get_nlp_status, prepare_chunks
 from backend.qa_engine import qa_engine
+from backend.stt_engine import stt_engine
 from backend.tts_engine import tts_engine
 
 app = FastAPI(
@@ -69,7 +70,7 @@ def health_check() -> dict[str, Any]:
             "nlp": get_nlp_status(),
             "tts": tts_engine.status(),
             "qa": qa_engine.status(),
-            "stt": "not_connected",
+            "stt": stt_engine.status(),
         },
     }
 
@@ -142,3 +143,25 @@ def prewarm_llm() -> dict[str, Any]:
         return qa_engine.prewarm()
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Ollama pre-warm failed: {exc}") from exc
+
+
+@app.post("/api/transcribe")
+async def transcribe_audio(
+    file: UploadFile = File(..., description="Audio recording (wav, webm, ogg, mp3)."),
+    language: str = Form(default="ro", description="Spoken language code (default: ro)."),
+) -> dict[str, Any]:
+    """Optional Phase 2 bonus: transcribe a voice question locally via faster-whisper."""
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
+
+    try:
+        return stt_engine.transcribe(
+            audio_bytes=audio_bytes,
+            filename=file.filename or "audio.wav",
+            language=language,
+        )
+    except ImportError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -1,0 +1,2 @@
+# Optional Phase 2 bonus: local Speech-to-Text for voice questions (/api/transcribe)
+faster-whisper>=1.0.0
