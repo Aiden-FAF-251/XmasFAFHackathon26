@@ -170,3 +170,31 @@ test('a late event from the first try does not fail the second', async (t) => {
   tries[1].onend();
   await speech;
 });
+
+test('a late error from the first try does not clear the second try timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const engine = new FakeEngine();
+  const tries = [];
+  engine.speak = (utterance) => tries.push(utterance);
+  const result = assert.rejects(speakerWith(engine).say('hello'), { code: ErrorCode.NO_VOICE });
+  await settle();
+  t.mock.timers.tick(2_000);
+  await settle();
+  tries[0].onerror({ error: 'canceled' });
+  t.mock.timers.tick(5_000);
+  await result;
+});
+
+test('clamps invalid speech rates safely', async () => {
+  const engine = new FakeEngine();
+  const speaker = new Speaker({
+    engine,
+    getSettings: () => ({ voiceName: '', rate: 0 }),
+    createUtterance: (text) => ({ text }),
+  });
+  const speech = speaker.say('hello');
+  await settle();
+  assert.equal(engine.active.rate, 1);
+  await engine.finish();
+  await speech;
+});

@@ -70,15 +70,16 @@ export const preparePage = async ({ shouldAdvance }) => {
     await sleep(SCROLL_SETTLE_MS);
     hasMoved = scroller.scrollTop - before > 1;
   }
-  if (hasMoved || !shouldAdvance) await waitForVisibleImages();
-  const isDrawn = await waitUntilDrawn();
+  const willCapture = hasMoved || !shouldAdvance;
+  if (willCapture) await waitForVisibleImages();
+  const isDrawn = willCapture ? await waitUntilDrawn() : false;
   // The page controls this value and it reaches the prompt, so accept nothing but a language tag.
   const [language] = document.documentElement.lang?.match(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i) ?? [''];
   const isRoot = scroller === document.scrollingElement || scroller === document.documentElement;
   return {
     hasMoved,
     isDrawn,
-    isAtEnd: hiddenHeight(scroller) - scroller.scrollTop <= 1,
+    isAtEnd: hiddenHeight(scroller) - scroller.scrollTop <= 2,
     bottom: isRoot ? innerHeight : Math.min(scroller.getBoundingClientRect().bottom, innerHeight),
     viewportWidth: innerWidth,
     url: location.href,

@@ -34,7 +34,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid Highlight;
+  outline: 3px solid currentColor;
   outline-offset: 2px;
 }
 

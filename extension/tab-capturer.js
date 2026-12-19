@@ -33,7 +33,9 @@ export const captureNext = async ({ pageId, tabId }) => {
       throw new ReaderError(ErrorCode.PAGE_CHANGED);
     }
     const prepared = await runInPage(tabId, preparePage, { shouldAdvance: true });
-    if (prepared.documentId !== documentId) throw new ReaderError(ErrorCode.PAGE_CHANGED);
+    if (toPageId(prepared.documentId, prepared.result.url) !== pageId) {
+      throw new ReaderError(ErrorCode.PAGE_CHANGED);
+    }
     if (!prepared.result.hasMoved) throw new ReaderError(ErrorCode.END_OF_PAGE);
     return await capture(tabId, prepared, false);
   } catch (error) {

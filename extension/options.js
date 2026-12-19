@@ -11,12 +11,18 @@ const voiceSelect = byId('voice');
 const rateInput = byId('rate');
 const serverStatus = byId('server-status');
 
+const announceTimers = new WeakMap();
+
 /** Screen readers announce only changes, so the old text goes first in case it is the same. */
 const announce = (message, region = byId('status')) => {
+  clearTimeout(announceTimers.get(region));
   region.textContent = '';
-  setTimeout(() => {
-    region.textContent = message;
-  }, 100);
+  announceTimers.set(
+    region,
+    setTimeout(() => {
+      region.textContent = message;
+    }, 100),
+  );
 };
 
 const readForm = () => ({
@@ -42,6 +48,7 @@ const fillSelect = (select, automaticLabel, options, selected) => {
 };
 
 const showModels = async (selected) => {
+  modelSelect.setAttribute('aria-busy', 'true');
   let models = [];
   try {
     models = await visionClient.listModels();
@@ -49,6 +56,8 @@ const showModels = async (selected) => {
     announce(isEmpty ? errorMessage(ErrorCode.NO_VISION_MODEL) : 'Model server found.', serverStatus);
   } catch (error) {
     announce(errorMessage(errorCodeOf(error)), serverStatus);
+  } finally {
+    modelSelect.removeAttribute('aria-busy');
   }
   fillSelect(modelSelect, 'Automatic', models.map((id) => ({ value: id, label: id })), selected);
 };
@@ -75,6 +84,7 @@ const showShortcuts = async () => {
 const checkServerUrl = () => {
   const isLocal = parseLocalServerUrl(serverUrlInput.value) !== null;
   serverUrlInput.setCustomValidity(isLocal ? '' : 'Enter an http address on this computer, such as http://localhost:1234');
+  serverUrlInput.setAttribute('aria-invalid', String(!isLocal));
   return isLocal;
 };
 
@@ -85,6 +95,10 @@ serverUrlInput.addEventListener('change', () => {
 
 byId('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (!checkServerUrl() || !rateInput.reportValidity()) {
+    serverUrlInput.reportValidity();
+    return;
+  }
   await saveSettings(readForm());
   announce('Settings saved.');
 });
@@ -98,12 +112,19 @@ byId('test-voice').addEventListener('click', async () => {
   }
 });
 
-byId('open-text-window').addEventListener('click', () =>
-  chrome.windows.create({ url: 'text-window.html', type: 'popup', width: 480, height: 640 }),
-);
+byId('open-text-window').addEventListener('click', async () => {
+  const url = chrome.runtime.getURL('text-window.html');
+  const existing = await chrome.runtime.getContexts({ documentUrls: [url] });
+  if (existing.length > 0 && existing[0].windowId >= 0) {
+    await chrome.windows.update(existing[0].windowId, { focused: true });
+    return;
+  }
+  await chrome.windows.create({ url: 'text-window.html', type: 'popup', width: 480, height: 640 });
+});
 
 const settings = await loadSettings();
 serverUrlInput.value = settings.serverUrl;
+checkServerUrl();
 rateInput.value = settings.rate;
 showVoices(settings.voiceName);
 speechSynthesis.addEventListener('voiceschanged', () => showVoices(voiceSelect.value));

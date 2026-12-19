@@ -223,3 +223,22 @@ test('reads the text when the browser could not take a picture', async () => {
   assert.deepEqual(log.spoken, [messages.part(1), messages.imageFailed, 'After.']);
   assert.deepEqual(log.requests, []);
 });
+
+test('pauses read-to-end even if pressed again before the first capture finishes', async () => {
+  const { session, log } = setUp({ holdSpeech: true });
+  session.toggleReadToEnd(TAB);
+  session.toggleReadToEnd(TAB);
+  session.toggleReadToEnd(TAB);
+  assert.deepEqual(log.calls, ['pause', 'resume']);
+});
+
+test('repeat after interrupted capture repeats the last heard part instead of the aborted capture', async () => {
+  const { session, log, page } = setUp();
+  await session.readNext(TAB);
+  session.readNext(TAB);
+  while (page.position === 0) await Promise.resolve();
+  await session.stop();
+  await session.repeat();
+  assert.deepEqual(log.spoken, [...heard(1), messages.stopped, ...heard(1)]);
+  assert.equal(log.requests.length, 1);
+});

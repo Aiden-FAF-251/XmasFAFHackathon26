@@ -1,4 +1,4 @@
-import { cropImage } from './image-cropper.js';
+import { cropImages } from './image-cropper.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { ReadingSession } from './reading-session.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -10,15 +10,16 @@ const getSettings = () => settings;
 
 const captureWith = (type) => async (payload) => {
   const { screenshotUrl, viewportWidth, ...capture } = await request(Target.BROWSER, type, payload);
-  const blocks = [];
-  for (const block of capture.blocks) {
-    if (block.type === 'text') {
-      blocks.push(block);
-    } else {
-      const imageUrl = screenshotUrl && (await cropImage(screenshotUrl, block.rect, viewportWidth));
-      blocks.push({ type: 'image', imageUrl, label: block.label });
-    }
-  }
+  const imageRects = capture.blocks.filter(({ type: kind }) => kind === 'image').map(({ rect }) => rect);
+  const cropped = screenshotUrl && imageRects.length > 0
+    ? await cropImages(screenshotUrl, imageRects, viewportWidth)
+    : imageRects.map(() => '');
+  let imageIndex = 0;
+  const blocks = capture.blocks.map((block) =>
+    block.type === 'text'
+      ? block
+      : { type: 'image', imageUrl: cropped[imageIndex++], label: block.label },
+  );
   return { ...capture, blocks };
 };
 

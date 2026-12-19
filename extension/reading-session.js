@@ -53,8 +53,9 @@ export class ReadingSession {
   #part = null;
   #abort = new AbortController();
   #activity = Promise.resolve();
-  #isRunningToEnd = false;
+  #runningTabId = null;
   #isPaused = false;
+  #resumeWaiter = null;
 
   /**
    * @param {{pages: PageReader, describer: Describer, voice: Voice,
@@ -74,31 +75,40 @@ export class ReadingSession {
   /** Reads what is on screen, or the next part if this page was already being read. */
   readNext(tabId) {
     return this.#start(async (signal) => {
-      await this.#captureNextOrCurrent(tabId);
+      await this.#captureNextOrCurrent(tabId, signal);
       await this.#readPart(signal);
     });
   }
 
   /** Starts reading to the end of the page, or pauses or resumes when already doing so. */
   toggleReadToEnd(tabId) {
-    if (this.#isRunningToEnd && this.#part?.tabId === tabId) {
+    if (this.#runningTabId === tabId) {
       this.#isPaused = !this.#isPaused;
-      if (this.#isPaused) this.#voice.pause();
-      else this.#voice.resume();
+      if (this.#isPaused) {
+        this.#voice.pause();
+      } else {
+        this.#voice.resume();
+        this.#resumeWaiter?.();
+        this.#resumeWaiter = null;
+      }
       return this.#activity;
     }
-    return this.#start(async (signal) => {
-      this.#isRunningToEnd = true;
-      await this.#captureNextOrCurrent(tabId);
-      await this.#readPart(signal);
-      for (let count = 1; count < this.#maxPartsPerRun; count += 1) {
-        signal.throwIfAborted();
-        await this.#captureNext();
+    return this.#start(
+      async (signal) => {
+        await this.#captureNextOrCurrent(tabId, signal);
         await this.#readPart(signal);
-      }
-      signal.throwIfAborted();
-      await this.#announce(messages.partLimit(this.#maxPartsPerRun));
-    });
+        for (let count = 1; count < this.#maxPartsPerRun; count += 1) {
+          await this.#waitIfPaused(signal);
+          signal.throwIfAborted();
+          await this.#captureNext(signal);
+          await this.#readPart(signal);
+        }
+        await this.#waitIfPaused(signal);
+        signal.throwIfAborted();
+        await this.#announce(messages.partLimit(this.#maxPartsPerRun));
+      },
+      { runningTabId: tabId },
+    );
   }
 
   repeat() {
@@ -113,11 +123,13 @@ export class ReadingSession {
   }
 
   /** Interrupts the current activity and runs a new one once the old one has let go of the page. */
-  #start(activity) {
+  #start(activity, { runningTabId = null } = {}) {
     this.#abort.abort();
     this.#abort = new AbortController();
-    this.#isRunningToEnd = false;
+    this.#runningTabId = runningTabId;
     this.#isPaused = false;
+    this.#resumeWaiter?.();
+    this.#resumeWaiter = null;
     this.#voice.clear();
     const { signal } = this.#abort;
     const previous = this.#activity;
@@ -129,33 +141,51 @@ export class ReadingSession {
       } catch (error) {
         if (!signal.aborted) await this.#report(error);
       } finally {
-        if (!signal.aborted) this.#isRunningToEnd = false;
+        if (!signal.aborted) this.#runningTabId = null;
       }
     })();
     return this.#activity;
   }
 
+  async #waitIfPaused(signal) {
+    if (!this.#isPaused || signal.aborted) return;
+    await new Promise((resolve) => {
+      const done = () => {
+        signal.removeEventListener('abort', done);
+        if (this.#resumeWaiter === done) this.#resumeWaiter = null;
+        resolve();
+      };
+      this.#resumeWaiter = done;
+      signal.addEventListener('abort', done, { once: true });
+    });
+  }
+
   /** Moves on only from a part that was heard, so a failed or interrupted one is never skipped. */
-  async #captureNextOrCurrent(tabId) {
+  async #captureNextOrCurrent(tabId, signal) {
+    signal.throwIfAborted();
     const last = this.#part?.tabId === tabId ? this.#part : null;
     const isUnheard = last !== null && (last.hasFailed || !last.isHeard);
     if (last && !isUnheard && !last.isOutdated) {
       try {
-        await this.#captureNext();
+        await this.#captureNext(signal);
         return;
       } catch (error) {
-        if (errorCodeOf(error) !== ErrorCode.PAGE_CHANGED) throw error;
+        if (signal.aborted || errorCodeOf(error) !== ErrorCode.PAGE_CHANGED) throw error;
       }
     }
     const capture = await this.#pages.captureCurrent(tabId);
-    const isRetry = isUnheard && last.pageId === capture.pageId;
-    this.#part = newPart(capture, isRetry ? last.number : 1);
+    signal.throwIfAborted();
+    const isSamePage = last !== null && last.pageId === capture.pageId;
+    const number = isSamePage ? (isUnheard ? last.number : last.number + 1) : 1;
+    this.#part = newPart(capture, number);
   }
 
-  async #captureNext() {
+  async #captureNext(signal) {
+    signal.throwIfAborted();
     const last = this.#part;
     try {
       const capture = await this.#pages.captureNext({ pageId: last.pageId, tabId: last.tabId });
+      signal.throwIfAborted();
       this.#part = newPart(capture, last.number + 1);
     } catch (error) {
       // The page may have scrolled already, so the next read must start from what it shows then.
@@ -218,8 +248,8 @@ export class ReadingSession {
       }
       part.isHeard = true;
     }
-    const hasAllImages = part.blocks.every(({ type, imageUrl }) => type === 'text' || imageUrl);
-    part.isComplete = modelError === null && hasAllImages; // otherwise repeat goes through it again
+    part.isComplete = modelError === null; // otherwise repeat asks the model again
+    if (part.isComplete) part.blocks = []; // release cropped image data URLs once no longer needed
   }
 
   /** @returns {Promise<Error | null>} why the image could not be described, if it could not */

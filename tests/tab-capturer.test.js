@@ -91,6 +91,16 @@ test('notices a page that was replaced while scrolling', async () => {
   await assert.rejects(captureNext(first), { code: ErrorCode.PAGE_CHANGED });
 });
 
+test('notices an SPA route change while scrolling', async () => {
+  const first = await captureCurrent(TAB);
+  const { executeScript } = chrome.scripting;
+  chrome.scripting.executeScript = async (injection) => {
+    if (injection.args[0]?.shouldAdvance) browser.url = 'https://site.test/b';
+    return executeScript(injection);
+  };
+  await assert.rejects(captureNext(first), { code: ErrorCode.PAGE_CHANGED });
+});
+
 test('still returns the text when the browser cannot take a screenshot', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let attempts = 0;

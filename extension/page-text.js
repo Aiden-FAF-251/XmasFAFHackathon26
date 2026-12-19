@@ -59,7 +59,8 @@ export const readVisibleBlocks = ({ isFirst, isAtEnd, bottom }) => {
 
   const addImage = (element, clip) => {
     const rect = element.getBoundingClientRect();
-    if (rect.width < MIN_IMAGE_WIDTH || rect.height < MIN_IMAGE_HEIGHT) return;
+    const area = intersect(rect, clip);
+    if (area.right - area.left < MIN_IMAGE_WIDTH || area.bottom - area.top < MIN_IMAGE_HEIGHT) return;
     finishParagraph(clip);
     const visible = claim(element, rect, clip);
     const label = (element.getAttribute('alt') || element.getAttribute('aria-label') || '').slice(0, 200);
@@ -81,13 +82,16 @@ export const readVisibleBlocks = ({ isFirst, isAtEnd, bottom }) => {
     text += node.data.replace(/\s+/g, ' ');
   };
 
+  const viewport = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+
   const visitElement = (element, clip) => {
     const name = element.localName;
-    if (IGNORED.has(name)) return;
+    if (IGNORED.has(name) || element.getAttribute('aria-hidden') === 'true') return;
     const style = getComputedStyle(element);
-    if (style.display === 'none') return;
+    if (style.display === 'none' || Number(style.opacity) === 0) return;
+    const baseClip = style.position === 'fixed' ? viewport : clip;
     if (IMAGES.has(name)) {
-      if (style.visibility === 'visible') addImage(element, clip);
+      if (style.visibility === 'visible') addImage(element, baseClip);
       return;
     }
     if (name === 'br') {
@@ -97,13 +101,19 @@ export const readVisibleBlocks = ({ isFirst, isAtEnd, bottom }) => {
     const isInline = /^(inline|contents|ruby)/.test(style.display);
     const isBoxed = /^inline-/.test(style.display); // such as a button: has no space around its text
     const isRoot = element === document.documentElement || element === document.body;
-    const clipsContent = !isInline && !isRoot && style.overflow !== 'visible';
-    const innerClip = clipsContent ? intersect(clip, element.getBoundingClientRect()) : clip;
-    if (!isInline) finishParagraph(clip);
+    const clipsContent = (!isInline || isBoxed) && !isRoot && style.overflow !== 'visible';
+    const innerClip = clipsContent ? intersect(baseClip, element.getBoundingClientRect()) : baseClip;
+    if (!isInline) finishParagraph(baseClip);
     if (isBoxed) text += ' ';
     if (name === 'li') text += listNumber(element, style);
-    const children = element.shadowRoot?.childNodes ?? (name === 'slot' ? element.assignedNodes() : []);
-    for (const child of children.length > 0 ? children : element.childNodes) visit(child, innerClip);
+    if (element.shadowRoot) {
+      finishParagraph(innerClip);
+      for (const child of element.shadowRoot.childNodes) visit(child, innerClip);
+      finishParagraph(innerClip);
+    } else {
+      const children = name === 'slot' ? element.assignedNodes() : [];
+      for (const child of children.length > 0 ? children : element.childNodes) visit(child, innerClip);
+    }
     if (isBoxed) text += ' ';
     if (!isInline) finishParagraph(innerClip);
     if (name === 'li') text = '';
@@ -114,6 +124,7 @@ export const readVisibleBlocks = ({ isFirst, isAtEnd, bottom }) => {
     else if (node.nodeType === Node.ELEMENT_NODE) visitElement(node, clip);
   };
 
-  visit(document.body, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+  if (!document.body) return [];
+  visit(document.body, viewport);
   return blocks;
 };

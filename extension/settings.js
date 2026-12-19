@@ -12,6 +12,7 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
  * @returns {string | null} the server origin, or null when it is not a local http address
  */
 export const parseLocalServerUrl = (input) => {
+  if (typeof input !== 'string') return null;
   const url = URL.parse(input.trim());
   return url?.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname) ? url.origin : null;
 };

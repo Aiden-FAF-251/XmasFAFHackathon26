@@ -17,10 +17,13 @@ export const request = async (target, type, payload = {}) => {
 /** Answers requests sent to `target` with the handler named after their type. */
 export const handleRequests = (target, handlers) => {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    // Requests come only from the worker and the offscreen page, never from inside a tab.
-    if (sender.tab || message.target !== target) return false;
+    // Requests come only from this extension's own worker, offscreen page or windows, never from a web tab.
+    if (sender.id !== chrome.runtime.id || sender.tab || message?.target !== target) return false;
     (async () => {
       try {
+        if (!Object.hasOwn(handlers, message.type)) {
+          throw new ReaderError(ErrorCode.UNEXPECTED, `unknown request ${message.type}`);
+        }
         sendResponse({ value: (await handlers[message.type](message.payload)) ?? null });
       } catch (error) {
         sendResponse({ errorCode: errorCodeOf(error), detail: String(error) });

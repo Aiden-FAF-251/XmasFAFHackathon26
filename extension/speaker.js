@@ -7,6 +7,8 @@ const STUCK_BASE_MS = 10_000;
 const STUCK_MS_PER_CHARACTER = 250;
 const VOICES_TIMEOUT_MS = 2_000;
 
+const clampRate = (rate) => (Number.isFinite(rate) && rate > 0 ? Math.min(Math.max(rate, 0.5), 4) : 1);
+
 const baseLanguage = (tag) => tag.toLowerCase().split(/[-_]/u)[0];
 
 /** Online voices send the text to another computer, so only voices on this one may be used. */
@@ -85,7 +87,7 @@ export class Speaker {
   }
 
   #silence() {
-    clearTimeout(this.#current?.timer); // or it would cut off a later sentence
+    this.#current?.cancel?.(); // clear any active timer so it cannot cut off a later sentence
     this.#current = null;
     this.#engine.cancel();
   }
@@ -121,7 +123,7 @@ export class Speaker {
     const { voiceName, rate } = this.#getSettings();
     const voice = pickVoice(voices, { language, voiceName });
     if (!voice) throw new ReaderError(ErrorCode.NO_VOICE);
-    const settings = { voice, lang: voice.lang, rate };
+    const settings = { voice, lang: voice.lang, rate: clampRate(rate) };
     const wasSpoken = await this.#play(text, settings, attempt, FIRST_START_TIMEOUT_MS);
     // Cancelling the sentence before can also drop this one, so it gets a second chance.
     if (wasSpoken || this.#current !== attempt) return;
@@ -135,23 +137,29 @@ export class Speaker {
     const utterance = Object.assign(this.#createUtterance(text), settings);
     attempt.utterance = utterance; // a collected utterance never reports its end
     return new Promise((resolve, reject) => {
-      attempt.timer = setTimeout(() => resolve(false), startTimeout); // dropped without any event
+      let timer;
+      let settled = false;
+      const finish = (settle, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        settle(value);
+      };
+      attempt.cancel = () => finish(resolve, false);
+      timer = setTimeout(() => finish(resolve, false), startTimeout); // dropped without any event
       utterance.onstart = () => {
-        clearTimeout(attempt.timer);
+        if (settled) return;
+        clearTimeout(timer);
         // Some voices never report that they have finished, which would hold up the queue forever.
-        attempt.timer = setTimeout(() => {
-          resolve(true); // before cancelling, which reports an error for this utterance
+        timer = setTimeout(() => {
+          finish(resolve, true); // before cancelling, which reports an error for this utterance
           this.#engine.cancel();
         }, STUCK_BASE_MS + (text.length * STUCK_MS_PER_CHARACTER) / settings.rate);
       };
-      utterance.onend = () => {
-        clearTimeout(attempt.timer);
-        resolve(true);
-      };
+      utterance.onend = () => finish(resolve, true);
       utterance.onerror = ({ error }) => {
-        clearTimeout(attempt.timer);
-        if (error === 'canceled' || error === 'interrupted') resolve(false);
-        else reject(new ReaderError(ErrorCode.NO_VOICE, error));
+        if (error === 'canceled' || error === 'interrupted') finish(resolve, false);
+        else finish(reject, new ReaderError(ErrorCode.NO_VOICE, error));
       };
       this.#engine.speak(utterance);
     });
@@ -162,8 +170,13 @@ export class Speaker {
     const voices = this.#engine.getVoices();
     if (voices.length > 0) return voices;
     await new Promise((resolve) => {
-      this.#engine.addEventListener('voiceschanged', resolve, { once: true });
-      setTimeout(resolve, VOICES_TIMEOUT_MS);
+      const done = () => {
+        clearTimeout(timer);
+        this.#engine.removeEventListener?.('voiceschanged', done);
+        resolve();
+      };
+      const timer = setTimeout(done, VOICES_TIMEOUT_MS);
+      this.#engine.addEventListener('voiceschanged', done, { once: true });
     });
     return this.#engine.getVoices();
   }
