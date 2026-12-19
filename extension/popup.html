@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cititor RO</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="popup">
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <h1>Cititor RO</h1>
+          <p class="tagline">Text românesc, citit local</p>
+        </div>
+        <span class="badge" id="status" role="status">Offline · local</span>
+      </header>
+
+      <section class="card" aria-labelledby="chunk-title">
+        <div class="section-head">
+          <h2 id="chunk-title">Propoziția curentă</h2>
+          <span class="counter" id="chunk-progress">0 / 0</span>
+        </div>
+
+        <p class="label">Text original</p>
+        <p class="chunk-text muted" id="chunk-original">
+          Selectează un text pe pagină sau deschide un PDF pentru a începe.
+        </p>
+
+        <p class="label">Text pentru citire</p>
+        <p class="chunk-text" id="chunk-normalized">
+          Aici va apărea propoziția normalizată, gata de citit cu vocea locală.
+        </p>
+
+        <p class="label">Ce s-a schimbat</p>
+        <ul class="changes-list" id="changes-list">
+          <li class="empty">Nicio schimbare până acum.</li>
+        </ul>
+      </section>
+
+      <section class="card" aria-label="Controlul citirii">
+        <div class="transport">
+          <button type="button" id="btn-prev" aria-label="Propoziția anterioară">◀ Anterior</button>
+          <button type="button" id="btn-play" class="primary">▶ Citește</button>
+          <button type="button" id="btn-next" aria-label="Propoziția următoare">Următor ▶</button>
+        </div>
+
+        <div class="field-row">
+          <label for="speed">Viteză</label>
+          <select id="speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+        </div>
+
+        <label class="toggle" for="bad-words-toggle">
+          <input type="checkbox" id="bad-words-toggle" checked />
+          <span>Filtru cuvinte interzise</span>
+        </label>
+      </section>
+
+      <section class="card" aria-labelledby="qa-title">
+        <h2 id="qa-title">Întreabă despre pagină</h2>
+        <form id="qa-form">
+          <label class="sr-only" for="qa-question">Întrebare</label>
+          <textarea id="qa-question" rows="2" placeholder="Ex.: Rezumă în 3 puncte"></textarea>
+          <button type="submit" id="qa-submit">Întreabă</button>
+        </form>
+        <p class="answer" id="qa-answer" aria-live="polite">
+          Răspunsul va apărea aici.
+        </p>
+        <p class="meta" id="qa-meta"></p>
+      </section>
+
+      <footer class="footer">Rulează pe acest calculator · fără date trimise în cloud</footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Cititor RO",
+  "version": "0.1.0",
+  "description": "Cititor local de text românesc, cu voce pe calculator.",
+  "action": {
+    "default_title": "Deschide Cititor RO",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*"
+  ]
+}
