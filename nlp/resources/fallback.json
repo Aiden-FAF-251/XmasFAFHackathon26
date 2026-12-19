@@ -1,0 +1,8 @@
+{
+  "str": ["strada", "străzii"],
+  "mun": ["municipiul", "municipiului"],
+  "jud.": ["județul", "județului"],
+  "bl.": ["blocul", "blocului"],
+  "sc.": ["scara", "școala"],
+  "int.": ["interior", "internațional"]
+}

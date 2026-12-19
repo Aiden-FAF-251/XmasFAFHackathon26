@@ -1,0 +1,36 @@
+{
+  "months": [
+    "ianuarie",
+    "februarie",
+    "martie",
+    "aprilie",
+    "mai",
+    "iunie",
+    "iulie",
+    "august",
+    "septembrie",
+    "octombrie",
+    "noiembrie",
+    "decembrie"
+  ],
+  "currency": {
+    "MDL": [
+      "leu moldovenesc",
+      "lei moldovenești",
+      "ban",
+      "bani"
+    ],
+    "USD": [
+      "dolar american",
+      "dolari americani",
+      "cent",
+      "cenți"
+    ],
+    "EUR": [
+      "euro",
+      "euro",
+      "cent",
+      "cenți"
+    ]
+  }
+}

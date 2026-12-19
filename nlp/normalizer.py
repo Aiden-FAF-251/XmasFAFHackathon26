@@ -1,0 +1,201 @@
+"""One pass over original spans. Replacements never become input for another rule."""
+import re
+from functools import lru_cache
+
+from . import disambiguator as context
+from .numerals import DATE, NUMBER, ROMAN, spoken_date, spoken_number, spoken_roman
+from .resources import abbreviations, modern, read, load
+from . import moderation
+
+FALLBACK = load("fallback.json")
+
+WORDS = {modern(k).lower(): v for k, v in abbreviations().items()}
+BAD = [w.strip() for w in read("bad_words.txt").splitlines() if w.strip() and not w.startswith("#")]
+# Keep trailing sentence punctuation outside URLs. Domain matching requires a real suffix
+# so that glued forms like str.Ion and art.3 remain visible.
+GUARD = (
+    r"(?i:(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)]"
+    r"|(?:[\w-]+\.)+(?:md|ro|org|net|com|eu|gov|ru|edu|io|pdf|docx?|xlsx?|zip)\b(?:/[^\s]*[^\s.,;:!?])?"
+    r"|v\d+(?:\.\d+)+|\d+(?:\.\d+){2,}(?!\d|\.\d|\s*(?:MDL|EUR|USD)\b)"
+    r"|\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|μg|kg|g|ml|ug|mmol|ui)(?:/(?:ml|kg|l|zi))?\b)"
+    r"|(?:[A-ZĂÂÎȘȚŞŢ]\.){2,}"
+    r"|(?!(?:R\.\s+Moldova\b))[A-ZĂÂÎȘȚŞŢ]\.(?=\s*[A-ZĂÂÎȘȚŞŢ])"
+)
+
+
+def choices(words):
+    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) or r"(?!)"
+
+
+@lru_cache(maxsize=4)
+def scanner(simple=False, filter_bad_words=True, assist=False):
+    keys = set(WORDS) | set(context.CLASSES)
+    keys.update(k.replace("ș", "ş").replace("ț", "ţ") for k in list(keys))
+    rules = {}
+    if not simple:
+        rules["contact"] = r"(?i:(?<!\w)[\w.+-]+@[\w.-]+\.[a-z]{2,})"
+        rules["amount"] = rf"(?i:(?<!\w){NUMBER}[ \t]*(?:MDL|EUR|USD)\b)"
+        rules["date"] = rf"(?<!\w){DATE}(?!\w)"
+        known = [k for k in keys if k.count(".") > 1]
+        rules["known"] = rf"(?i:(?<!\w)(?:{choices(known)}))(?!\w)"
+        rules["guard"] = rf"(?<!\w)(?:{GUARD})"
+        if filter_bad_words:
+            rules["bad"] = rf"(?i:\b(?:{choices(BAD)})\b)"
+        if assist:
+            rules["masked"] = moderation.MASKED
+        rules["article"] = r"(?i:\bart\.[ \t]*\d{1,9})(?!\w|\s*(?:și\b|[-–,])\s*\d|\.\d)"
+        rules["money"] = rf"(?i:(?<!\w)(?:MDL|USD|EUR)\s*{NUMBER}(?!\w))"
+        rules["number"] = rf"(?i:(?<!\w){NUMBER}(?:[ \t]*(?:%|MDL\b|USD\b|EUR\b))?)(?!\w)"
+        rules["roman"] = rf"\b{ROMAN}(?<=[IVXLCDM])\b"
+    rules["abbr"] = rf"(?i:(?<!\w)(?:{choices(keys)})(?:(?<=\.)|(?!\w)))"
+    if not simple:
+        if assist:
+            rules["candidate"] = rf"(?i:(?<!\w)(?:{choices(FALLBACK)}))(?!\w)"
+        rules["legacy"] = "[şţŞŢ]"
+        if assist and filter_bad_words:
+            rules["token"] = moderation.TOKEN
+    return re.compile("|".join(f"(?P<{k}>{v})" for k, v in rules.items()))
+
+
+def sentences(text):
+    # Mask punctuation by offset only. Original text is retained for the UI.
+    mask = list(text)
+    for match in scanner(False, False, True).finditer(text):
+        if match.lastgroup in ("guard", "contact", "masked", "candidate", "known", "abbr", "article", "date", "number", "money", "amount"):
+            mask[match.start():match.end()] = "x" * len(match[0])
+            # A time abbreviation may also close a sentence ("10 min. Apoi ...").
+            if match[0].lower() in ("min.", "sec.", "m.", "etc.") and re.match(
+                r"[ \t]+[A-ZĂÂÎȘȚ]", text[match.end():match.end()+12]
+            ) and (match[0].lower() == "etc." or re.search(r"\d\s*$", text[max(0,match.start()-10):match.start()])):
+                mask[match.end()-1] = "."
+    start = 0
+    for boundary in re.finditer(r'[.!?…]+[”»")]*?(?=\s|$)|\n+', "".join(mask)):
+        part = text[start:boundary.end()].strip()
+        if part:
+            yield part
+        start = boundary.end()
+    if text[start:].strip():
+        yield text[start:].strip()
+
+
+def expand(raw, left, right, simple):
+    key = modern(raw).lower()
+    source = "rule"
+    if simple:
+        value = WORDS.get(key) or context.CLASSES[key][0]
+    elif key in context.CLASSES:
+        value = context.resolve(key, left[-150:], right[:150])
+        source = "rule" if key in ("mun.", "str.") and value == WORDS.get(key) else "context_ai"
+    elif key == "or." and re.search(r"\b(?:a|al|ale|ai|centrul|prim[ăa]ria|economiei|primarul)\s*$", left, re.I):
+        value = "orașului"
+    elif raw == "R." and not re.match(r"\s*Moldova\b", right):
+        return raw, source
+    elif raw == "R." and re.search(r"\b(?:guvernul|parlamentul|președintele|al)\s*$", left, re.I):
+        value = "Republicii"
+    else:
+        value = WORDS.get(key)
+    if not value:
+        return raw, source
+    if raw.istitle() or raw == "R.":
+        value = value[:1].upper() + value[1:]
+    if raw.endswith(".") and right[:1].isalnum():
+        value += " "
+    return value, source
+
+
+def replacement(match, text, simple):
+    kind, raw = match.lastgroup, match[0]
+    a, b = match.span()
+    if kind in ("guard", "contact"):
+        return raw, "rule"
+    if kind == "bad":
+        return "[cenzurat]", "filter"
+    if kind == "legacy":
+        return modern(raw), "rule"
+    if kind == "date":
+        return spoken_date(raw), "rule"
+    if kind == "roman":
+        # Single letters and acronyms are read as numerals only with an explicit cue.
+        if text.strip() == raw or re.search(r"(?:\b(?:cap|vol|art|sec|s)\.|\b(?:capitolul|secolul|volumul|al|a|clasa))\s*$", text[max(0,a-25):a], re.I):
+            return spoken_roman(raw), "rule"
+        return raw, "rule"
+    if kind in ("number", "money", "amount"):
+        unit = re.search(r"(?i)MDL|EUR|USD|%", raw)
+        number = re.search(NUMBER, raw)[0]
+        result = spoken_number(number, unit[0] if unit else "")
+        if not unit and number.isdigit() and len(number) <= 15:
+            n = int(number)
+            measure = re.match(r"^\s*(?:min|sec|m|vol)\.", text[b:b+12], re.I)
+            if measure and n >= 20 and n % 100 not in range(1, 20):
+                result += " de"
+        return result, "rule"
+    if kind == "article":
+        label, source = expand(raw[:4], text[max(0,a-150):a], text[a+4:a+154], False)
+        return label.rstrip() + " " + spoken_number(raw[4:].strip()), source
+    return expand(raw, text[max(0,a-150):a], text[b:b+150], simple)
+
+
+def assisted(match, text, simple, blocked, fallback):
+    raw = match[0]
+    if match.lastgroup in ("token", "masked"):
+        if blocked is not None and (moderation.fold(raw) in blocked or moderation.WILDCARD.fullmatch(raw)):
+            return "[cenzurat]", "moderation_ai"
+        return modern(raw), "rule"
+    key = modern(raw).lower()
+    left, right = text[max(0, match.start()-120):match.start()], text[match.end():match.end()+120]
+    if match.lastgroup == "candidate":
+        if key in ("str", "mun"):
+            if not right.strip() or not right.strip()[0].isupper():
+                return raw, "rule"
+            form = context.grammatical(key+".", left.strip(), right.strip())
+            if form:
+                return (form.capitalize() if raw.istitle() else form), "rule"
+        choices_for_word = FALLBACK[key]
+    else:
+        result = replacement(match, text, simple)
+        if match.lastgroup != "abbr" or key not in context.CLASSES or result[0] != raw:
+            return result
+        choices_for_word = context.CLASSES[key]
+    if fallback:
+        answer = fallback(left, raw, right, choices_for_word)
+        if answer in choices_for_word:
+            return (answer.capitalize() if raw.istitle() else answer), "gemma4"
+    return raw, "rule"
+
+
+def normalize(text, filter_bad_words=True, *, simple=False, assist=False, fallback=None, mode="mark", only_filter=False):
+    changes = []
+    pattern = scanner(simple, filter_bad_words, assist)
+    words = [m[0] for m in pattern.finditer(text) if m.lastgroup in ("token", "masked")] if assist and filter_bad_words else []
+    blocked = moderation.detect(words) if filter_bad_words else None
+
+    def convert(match):
+        if only_filter and match.lastgroup not in ("bad", "token", "masked"):
+            return match[0]
+        value, source = assisted(match, text, simple, blocked, fallback)
+        if source in ("filter", "moderation_ai") and mode == "skip":
+            value = ""
+        if value != match[0]:
+            changes.append({"from": match[0], "to": value, "source": source})
+        return value
+
+    normalized = pattern.sub(convert, text)
+    if mode == "skip" and any(c["to"] == "" for c in changes):
+        normalized = re.sub(r"[ \t]+", " ", normalized).strip()
+        normalized = re.sub(r"\s+([,.;!?])", r"\1", normalized)
+        normalized = re.sub(r"([:;,])[,;]+", r"\1", normalized)
+        normalized = re.sub(r"(?:[:,;]\s*)?\bși(?=[.!?]?$)", "", normalized).strip()
+        normalized = re.sub(r"^[,;:]\s*", "", normalized)
+        if not re.search(r"\w", normalized):
+            normalized = ""
+    return {"original": text, "normalized": normalized, "changes": changes}
+
+
+def filter_only(text, mode):
+    return normalize(text, assist=True, mode=mode, only_filter=True)["normalized"]
+
+
+def prepare(text, filter_bad_words=True, *, assist=False, fallback=None, mode="mark"):
+    chunks = [{"id": i, **normalize(part, filter_bad_words, assist=assist, fallback=fallback, mode=mode)}
+              for i, part in enumerate(sentences(text))]
+    return {"chunks": chunks}
