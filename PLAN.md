@@ -12,13 +12,13 @@ flowchart LR
     API -->|/api/prepare| NORM["NLP Pipeline\n0. URL/Email/Dosage Guard (FER→0%)\n1. Diacritics + Bad words\n2. Rules + Numbers/MDL\n3. Context Classifier (art./dr./cap.)"]
     NORM -->|/api/speak| TTS["Local Piper TTS (ro_RO)\nAudio WAV per sentence"]
     TTS --> UI
-    API -->|/api/ask| LLM["Local Gemma 4 4B (Ollama)\nQ&A / Summarize / Vision\n(KEEP_ALIVE=-1)"]
+    API -->|/api/ask| LLM["Local Gemma 4 E4B (Ollama)\nQ&A / Summarize / Vision\n(KEEP_ALIVE=-1)"]
     LLM --> UI
 ```
 
 **Стек (простой и без боли с установкой):**
-- **Backend + NLP + TTS/STT:** Python 3.11+, `FastAPI`, `uvicorn`, **TTS:** `piper-tts` (`eduardem/piper-liana-romanian` для демо + `ro_RO-mihai-medium` MIT fallback), **STT:** `faster-whisper` (`small`, `int8`), `num2words`, `scikit-learn` (или лёгкий румынский классификатор)
-- **Vision (описание картинок) & Q&A / Summarize (Фаза 2):** `gemma4:4b` (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до выхода на сцену)
+- **Backend + NLP + TTS:** Python 3.11+, `FastAPI`, `uvicorn`, **TTS:** `piper-tts` (`eduardem/piper-liana-romanian` для демо + `ro_RO-mihai-medium` MIT fallback), `num2words`, `scikit-learn` (или лёгкий румынский классификатор)
+- **Фаза 2 — Q&A / Summarize / Vision & STT (опц.):** `gemma4:e4b` (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до выхода на сцену; `gemma4:e2b` как fallback для 8 GB RAM) + **STT (бонус):** `faster-whisper` (`small`, `int8`) для голосовых вопросов (`/api/transcribe`)
 - **Frontend:** Chrome Extension (Manifest V3, чистый HTML/CSS/JS) + 1 локальная страница `pdf_reader.html` с **локально забандленным `PDF.js` (0 CDN — работает в Airplane Mode!)**
 
 ---
@@ -29,10 +29,11 @@ flowchart LR
 
 ```text
 ro-voice-sovereign/
-├── backend/                  # Участник 1 — Backend + Local TTS/STT + Q&A
-│   ├── main.py               # FastAPI: /api/prepare, /api/speak, /api/ask, /api/health
+├── backend/                  # Участник 1 — Backend + Local TTS + Q&A (+ опц. STT)
+│   ├── main.py               # FastAPI: /api/prepare, /api/speak, /api/ask, /api/health (+ опц. /api/transcribe)
 │   ├── tts_engine.py         # Обёртка над локальным TTS + кэш аудио
-│   ├── qa_engine.py          # Локальный Q&A / Summarize (/api/ask)
+│   ├── qa_engine.py          # Локальный Q&A / Summarize / Vision (/api/ask, gemma4:e4b)
+│   ├── stt_engine.py         # (Фаза 2 / бонус) faster-whisper STT (/api/transcribe)
 │   └── requirements.txt
 ├── nlp/                      # Участник 2 — Нормализатор + Классификатор + Бенчмарк
 │   ├── normalizer.py         # Guard (FER→0%), диакритики, мат, числа/MDL, правила + контекст
@@ -89,7 +90,7 @@ ro-voice-sovereign/
 
 ### 3) `POST /api/ask` — Q&A и краткий пересказ страницы (Фаза 2)
 **Request:** `{ "page_text": "...", "question": "Rezumă această pagină în 3 puncte." }`  
-**Response:** `{ "answer": "...", "latency_ms": 1420, "model": "qwen2.5:3b" }`
+**Response:** `{ "answer": "...", "latency_ms": 1420, "model": "gemma4:e4b" }`
 
 ---
 
@@ -97,10 +98,10 @@ ro-voice-sovereign/
 
 > **Принцип разделения:** Каждый отвечает за свой независимый слой продукта, чтобы работать параллельно без конфликтов в Git. Участник 4 (OpenCode) закрывает визуальный интерфейс, молдавские словари/датасет (включая Hard Negatives для 15 баллов бенчмарков), QA и финальный питч (40 баллов жюри).
 
-### Участник 1 — Backend + Piper TTS + faster-whisper STT + Gemma 4
+### Участник 1 — Backend + Piper TTS + Gemma 4 (+ опц. faster-whisper STT)
 - Поднимает `FastAPI` с CORS (чтобы Chrome Extension мог стучаться на `http://localhost:8000`) и эндпоинтами `/api/prepare`, `/api/speak`, `/api/ask`, `/api/health`.
-- Подключает **TTS:** `Piper` (`eduardem/piper-liana-romanian` для лучшего звучания на демо + `ro_RO-mihai-medium` MIT fallback, кэш аудио по хэшу текста) и **STT:** `faster-whisper` (`small`, `int8`).
-- На этапе Фазы 2 прикручивает **`gemma4:4b`** (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до сцены, контроль RAM на 8–16 GB ноуте) для «Summarize / Q&A» и описания картинок (Vision).
+- Подключает **TTS:** `Piper` (`eduardem/piper-liana-romanian` для лучшего звучания на демо + `ro_RO-mihai-medium` MIT fallback, кэш аудио по хэшу текста).
+- На этапе Фазы 2 прикручивает **`gemma4:e4b`** (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до сцены; `gemma4:e2b` fallback на 8 GB RAM) для «Summarize / Q&A» и описания картинок (Vision). *(Бонус Фазы 2: **STT** через `faster-whisper` (`small`, `int8`) + `/api/transcribe` для голосовых вопросов незрячего пользователя.)*
 - Делает единый скрипт запуска `start.sh` / `start.bat`.
 
 ### Участник 2 — NLP Core + Контекстный классификатор + Бенчмарк
@@ -120,10 +121,10 @@ ro-voice-sovereign/
   - `pdf_engine.js` на базе **локально забандленного `PDF.js` (0 CDN — работает в Airplane Mode!)**: загрузка локального PDF, счётчик **«Сколько страниц осталось»** (чистый JS), **навигация по главам** (`getOutline()` или поиск `Capitolul / Articolul`) и вызов `/api/ask`.
 
 ### Участник 4 (OpenCode) — Frontend UI (HTML/CSS) + Данные Молдовы + QA и Питч
-- **Часы 0–3 (Frontend UI):** Верстает чистые, аккуратные интерфейсы по согласованным с Участником 3 `id`:
+- **Часы 0–3 (Frontend UI + стартовый словарь):** В первый час скидывает У2 стартовый `data/abbreviations.json` (15–20 базовых сокращений, чтобы не блокировать NLP) и верстает чистые интерфейсы по согласованным с Участником 3 `id`:
   - `extension/popup.html` + `styles.css`: плеер (кнопки Play/Pause, Skip/Rewind, селектор скорости, тумблер Bad-words, блок «Было → Стало», поле Q&A).
   - `extension/pdf_reader.html`: боковая панель глав, зона просмотра PDF, индикатор оставшихся страниц и панель плеера.
-- **Часы 3–6 (Данные Молдовы — `data/`):** Собирает вручную / с OpenCode:
+- **Часы 3–6 (Расширение данных Молдовы — `data/`):** Добирает вручную / с OpenCode:
   - `data/abbreviations.json` (40–60 реальных молдавских/румынских сокращений: `mun.`, `r-nul`, `str.`, `bd.`, `ap.`, `S.R.L.`, `Î.S.`, `IDNP`, `ș.a.m.d.`, `etc.`, `d.p.d.v.`).
   - `data/bad_words.txt` (базовый список RO/RU) и тренировочные примеры для 10–15 спорных аббревиатур с `legis.md` и румынской Википедии.
   - `data/test_dataset.json` — 50–80 реальных предложений из молдавских законов, новостей и адресов с эталонным чтением + **10–15 Hard Negatives** (`gov.md`, email, `M. Eminescu`, `500 mg`, `v2.0`) для проверки `FER → 0%`.
@@ -138,7 +139,7 @@ ro-voice-sovereign/
 | **0–1 ч** | Утвердить JSON-контракты и `id` HTML-элементов между У3 и У4. У1 поднимает локальный TTS и проверяет звук. У2 создаёт скелет нормализатора + Guard-слой (`FER→0%`). У3 делает `manifest.json`, `content.js` и бандлит локальный `PDF.js`. У4 верстает базовый `popup.html` и начинает `abbreviations.json`. | **Локальный TTS говорит первую фразу по-румынски** на вашем ноутбуке. |
 | **1–4 ч** | Параллельная разработка Core MVP: У1 делает `/api/prepare` и `/api/speak`. У2 пишет правила, числа/MDL, мат и контекстный классификатор. У3 подключает JS-логику плеера (Skip/Speed) и `PDF.js` к вёрстке У4. У4 доделывает `pdf_reader.html` и `test_dataset.json` (включая Hard Negatives). | Все модули работают отдельно. |
 | **4–6 ч** | **Первая интеграция!** Соединяем Chrome Extension → FastAPI → NLP Normalizer → Local TTS. Проверяем на реальных страницах `legis.md`, `servicii.gov.md` и локальном PDF. | **Core MVP работает сквозняком!** (уже можно показывать жюри). |
-| **6–8 ч** | **Фаза 2 (Локальный Q&A + Бенчмарки):** У1+У3 добавляют `/api/ask` (Summarize page + Q&A, с pre-warm). У2+У4 прогоняют `benchmark.py` на 50–80 фразах + Hard Negatives и фиксируют реальные цифры (точность, `FER %`, мс, RAM). *(Бонус: если осталось время, пробуем Vision для картинок — если тормозит, вырезаем!)* | Готовы Q&A/Summarize + **таблица честных бенчмарков**. |
+| **6–8 ч** | **Фаза 2 (Локальный Q&A + Бенчмарки):** У1+У3 добавляют `/api/ask` (`gemma4:e4b`, Summarize page + Q&A, с pre-warm). У2+У4 прогоняют `benchmark.py` на 50–80 фразах + Hard Negatives и фиксируют реальные цифры (точность, `FER %`, мс, RAM). *(Бонус: если осталось время и RAM, пробуем Vision для картинок и `/api/transcribe` на `faster-whisper` — если тормозит, вырезаем!)* | Готовы Q&A/Summarize + **таблица честных бенчмарков**. |
 | **8–10 ч** | **Стресс-тест и полировка:** У4 тестирует сложные тексты/PDF и дошлифовывает CSS, У2 чинит найденные ошибки в правилах. Добавляем кнопку **«Сырой TTS vs Наш AI»** для вау-эффекта на сцене. Проверка работы в **Airplane Mode (выключенный Wi-Fi)**! | Всё работает 100% офлайн без единого краша. |
 | **10–12 ч** | Чистый `README.md` с одной командой запуска, финальные слайды с цифрами бенчмарков и **3 прогона 5-минутного живого демо** с таймером (плюс ответы на вопросы жюри). | Готовы забирать **1 000 €**. |
 
