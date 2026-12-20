@@ -155,7 +155,7 @@ handleRequests(Target.READER, {
   'player-previous': speaking(() => pagePlayer.previous()),
   'player-raw': speaking(({ isRaw }) => pagePlayer.setRaw(isRaw)),
   'speak-answer': speaking(({ text, options }) => {
-    answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, options);
+    answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, { ...options, isRaw: false });
   }, pagePlayer),
   'player-pause': () => pagePlayer.pause(),
   'player-speed': ({ speed }) => {

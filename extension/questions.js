@@ -1,7 +1,7 @@
 import {processText} from './modes.mjs';
 // The question form that the popup and the PDF reader share. Both use the same element ids.
 import { withoutMarkdown } from './answer-text.js';
-import { askQuestion, transcribeAudio } from './backend-client.js';
+import { askQuestion, prepareText, transcribeAudio } from './backend-client.js';
 import { beep, isMicrophoneAllowed, openMicrophone, startRecording } from './microphone.js';
 import { announceSpeaking } from './one-voice.js';
 import { byId, errorText } from './player-view.js';
@@ -29,10 +29,16 @@ const answerQuestion = async (context, question) => {
   byId('qa-meta').textContent = '';
   const reply = await askQuestion(context.text, question, showProgress);
   const plain = withoutMarkdown(reply.answer);
-  const {always} = await chrome.storage.local.get({always:{}});
-  const answer = processText(plain, {
-    abbr:true, filter:byId('bad-words-toggle').checked, skip:always?.skip
-  }).text;
+  const filterBadWords = !!byId('bad-words-toggle')?.checked;
+  let answer = plain;
+  try {
+    const chunks = await prepareText(plain, { filterBadWords });
+    const normalized = chunks.map((chunk) => chunk.normalized).filter(Boolean).join(' ');
+    if (normalized) answer = normalized;
+  } catch {
+    const {always} = await chrome.storage.local.get({always:{}});
+    answer = processText(plain, { abbr:true, filter:filterBadWords, skip:always?.skip }).text;
+  }
   showAnswer(answer, reply, context.note);
   showProgress('');
   return answer;
