@@ -102,9 +102,16 @@ const playOrPause = async () => {
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
-  const isCut = page.text.length > MAX_QUESTION_CONTEXT;
+  const header = [
+    page.title ? `Titlul paginii: ${page.title}` : '',
+    page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const fullText = [header, page.text].filter(Boolean).join('\n\n');
+  const isCut = fullText.length > MAX_QUESTION_CONTEXT;
   return {
-    text: page.text.slice(0, MAX_QUESTION_CONTEXT),
+    text: fullText.slice(0, MAX_QUESTION_CONTEXT),
     note: isCut ? 'doar începutul paginii (12.000 de caractere)' : '',
   };
 };
