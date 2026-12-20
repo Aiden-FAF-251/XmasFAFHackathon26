@@ -46,8 +46,8 @@ const setUp = ({ prepare = async (text) => toChunks(text), speak, browserError }
 test('speaks Romanian text through the server, in order', async () => {
   const { voice, log, audio, finish } = setUp();
   const said = [];
-  voice.say('A|B', { language: 'ro-MD' }).then(() => said.push('AB'));
-  voice.say('C').then(() => said.push('C')); // pages that name no language count as Romanian
+  voice.say('A|B').then(() => said.push('AB'));
+  voice.say('C').then(() => said.push('C'));
   await settle();
   assert.equal(audio.playbackRate, 1.5);
   await finish();
@@ -60,10 +60,17 @@ test('speaks Romanian text through the server, in order', async () => {
   assert.deepEqual(log.browser, []);
 });
 
-test('leaves other languages to the browser voice', async () => {
+test('reads short text without diacritics through the server', async () => {
   const { voice, log } = setUp();
-  await voice.say('Hello world. Bye.', { language: 'en' });
-  assert.deepEqual(log.browser, [['en', 'Hello world.'], ['en', 'Bye.']]);
+  voice.say('Joi: inchis.');
+  await settle();
+  assert.deepEqual([log.asked, log.browser], [['ro:Joi: inchis.'], []]);
+});
+
+test('leaves only Russian text to the browser voice', async () => {
+  const { voice, log } = setUp();
+  await voice.say('Мэрия открыта. Адрес: bd. Ștefan.');
+  assert.deepEqual(log.browser, [['ru', 'Мэрия открыта.'], ['ru', 'Адрес: bd. Ștefan.']]);
   assert.deepEqual(log.asked, []);
 });
 
@@ -122,6 +129,6 @@ test('clear settles everything and the next text is spoken', async () => {
 test('rejects everything when no voice works', async () => {
   const browserError = new ReaderError(ErrorCode.NO_VOICE);
   const { voice } = setUp({ browserError });
-  const results = await Promise.allSettled([voice.say('Hi.', { language: 'en' }), voice.say('Salut.')]);
+  const results = await Promise.allSettled([voice.say('Привет.'), voice.say('Salut.')]);
   assert.deepEqual(results.map(({ reason }) => reason), [browserError, browserError]);
 });

@@ -38,8 +38,7 @@ const describePicture = async (picture, { tabId, title }, signal) => {
     { ...rect, isCutAbove: picture.top > 0, isCutBelow: picture.hasMore },
     viewportWidth,
   );
-  // Always in Romanian, because the popup always uses the Romanian voice.
-  const image = { imageUrl, label: picture.label, pageTitle: title, language: 'ro' };
+  const image = { imageUrl, label: picture.label, pageTitle: title };
   let description = '';
   for await (const text of visionClient.describe(image, signal)) description += text;
   return description;
@@ -54,9 +53,9 @@ const session = new ReadingSession({
     browserVoice: new Speaker({ getSettings }),
     getSettings,
   }),
-  showText: async (text, language) => {
+  showText: async (text) => {
     try {
-      await request(Target.TEXT_WINDOW, 'showText', { text, language });
+      await request(Target.TEXT_WINDOW, 'showText', { text });
     } catch {
       // The window is not open, which is the normal case.
     }

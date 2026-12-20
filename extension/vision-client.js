@@ -23,7 +23,7 @@ export class VisionClient {
 
   /**
    * Streams the text of an image that is only text, or else a description of it.
-   * @param {{imageUrl: string, label?: string, pageTitle?: string, language?: string}} image
+   * @param {{imageUrl: string, label?: string, pageTitle?: string}} image
    * @param {AbortSignal} signal
    * @returns {AsyncGenerator<string>}
    */

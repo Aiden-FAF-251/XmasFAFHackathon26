@@ -89,6 +89,7 @@ test('matches the voice to the language', () => {
   assert.equal(pickVoice(voices, { language: 'de', voiceName: 'Sam' }), german);
   assert.equal(pickVoice(voices, { language: 'fi' }), english);
   assert.equal(pickVoice(voices, {}), english);
+  assert.equal(pickVoice(voices, { language: 'ro', voiceName: 'Sam' }), undefined); // never Romanian in an English voice
 });
 
 test('moves on when a voice never reports that it has finished', async (t) => {

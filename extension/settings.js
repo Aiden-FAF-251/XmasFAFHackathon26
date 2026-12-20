@@ -1,7 +1,7 @@
 export const DEFAULT_SETTINGS = Object.freeze({
   serverUrl: 'http://localhost:1234',
   model: '', // empty: pick the first suitable model the server offers
-  voiceName: '', // empty: pick a system voice that matches the page language
+  voiceName: '', // empty: pick a system voice that matches the text
   rate: 1, // for every voice, in the popup and with the shortcuts
   filterBadWords: true,
 });

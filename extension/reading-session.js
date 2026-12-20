@@ -7,7 +7,7 @@ const MAX_PARTS_PER_RUN = 30; // some feeds never end
 /**
  * @typedef {{type: 'text', text: string} | {type: 'image', imageUrl: string, label: string}} Block
  *   imageUrl is '' if the browser could not take a picture
- * @typedef {{pageId: string, tabId: number, title: string, language: string, blocks: Block[]}} Capture
+ * @typedef {{pageId: string, tabId: number, title: string, blocks: Block[]}} Capture
  *
  * @typedef {object} PageReader
  * @property {(tabId: number) => Promise<Capture>} captureCurrent captures what is on screen now
@@ -15,11 +15,11 @@ const MAX_PARTS_PER_RUN = 30; // some feeds never end
  *   captures; fails with END_OF_PAGE or PAGE_CHANGED
  *
  * @typedef {object} Describer
- * @property {(image: {imageUrl: string, label: string, pageTitle: string, language: string},
+ * @property {(image: {imageUrl: string, label: string, pageTitle: string},
  *   signal: AbortSignal) => AsyncIterable<string>} describe
  *
  * @typedef {object} Voice
- * @property {(text: string, options?: {language?: string}) => Promise<void>} say
+ * @property {(text: string) => Promise<void>} say
  * @property {() => void} pause
  * @property {() => void} resume
  * @property {() => void} clear
@@ -60,7 +60,7 @@ export class ReadingSession {
 
   /**
    * @param {{pages: PageReader, describer: Describer, voice: Voice,
-   *   showText: (text: string, language: string) => Promise<void>,
+   *   showText: (text: string) => Promise<void>,
    *   showNotice: (message: string) => void, maxPartsPerRun?: number}} dependencies
    *   showNotice is the fallback when speech itself does not work
    */
@@ -210,16 +210,16 @@ export class ReadingSession {
       speech.catch(() => {}); // failures are collected below, once the reply has ended
       spoken.push(speech);
     };
-    const speak = (texts, language = part.language) => {
+    const speak = (texts) => {
       signal.throwIfAborted(); // a reply may end just after the listener pressed stop
-      for (const text of texts) collect(this.#voice.say(text, { language }));
+      for (const text of texts) collect(this.#voice.say(text));
     };
     collect(this.#announce(messages.part(part.number)));
     try {
       if (part.isComplete) speakText(part.description, speak);
       else await this.#readBlocks(part, speak, signal);
       part.isHeard = true;
-      await this.#showText(part.description.trim(), part.language);
+      await this.#showText(part.description.trim());
     } catch (error) {
       part.hasFailed = !signal.aborted;
       throw error;
@@ -239,17 +239,17 @@ export class ReadingSession {
   async #readBlocks(part, speak, signal) {
     part.description = '';
     let modelError = null;
-    if (part.blocks.length === 0) speak([messages.nothingNew], 'ro');
+    if (part.blocks.length === 0) speak([messages.nothingNew]);
     for (const block of part.blocks) {
       signal.throwIfAborted();
       if (block.type === 'text') {
         part.description += `${block.text}\n\n`;
         speakText(block.text, speak);
       } else if (modelError || !block.imageUrl) {
-        speak([messages.imageFailed], 'ro'); // no need to wait for the same failure again
+        speak([messages.imageFailed]); // no need to wait for the same failure again
         part.description += `${messages.imageFailed}\n\n`;
       } else {
-        await this.#showText(part.description.trim(), part.language);
+        await this.#showText(part.description.trim());
         modelError = await this.#readImage(part, block, speak, signal);
       }
       part.isHeard = true;
@@ -260,7 +260,7 @@ export class ReadingSession {
 
   /** @returns {Promise<Error | null>} why the image could not be described, if it could not */
   async #readImage(part, { imageUrl, label }, speak, signal) {
-    const image = { imageUrl, label, pageTitle: part.title, language: part.language };
+    const image = { imageUrl, label, pageTitle: part.title };
     const splitter = new SentenceSplitter();
     try {
       for await (const text of this.#describer.describe(image, signal)) {
@@ -275,7 +275,7 @@ export class ReadingSession {
       if (signal.aborted || !(error instanceof ReaderError)) throw error;
       console.warn('Image not described:', error);
       speak(splitter.flush());
-      speak([messages.imageFailed, errorMessage(error.code)], 'ro');
+      speak([messages.imageFailed, errorMessage(error.code)]);
       part.description += `${messages.imageFailed}\n\n`;
       return error;
     }
@@ -283,7 +283,7 @@ export class ReadingSession {
 
   /** Says one of the reader's own messages, which are in Romanian. */
   #announce(message) {
-    return this.#voice.say(message, { language: 'ro' });
+    return this.#voice.say(message);
   }
 
   async #report(error) {

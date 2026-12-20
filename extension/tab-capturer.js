@@ -9,7 +9,7 @@ const CAPTURE_RETRY_MS = 600; // browsers allow about two captures a second
 /**
  * A part of a page before its images are cut out of the screenshot. screenshotUrl is '' when the
  * part has no images or no screenshot could be taken.
- * @typedef {{pageId: string, tabId: number, title: string, language: string, blocks: object[],
+ * @typedef {{pageId: string, tabId: number, title: string, blocks: object[],
  *   screenshotUrl: string, viewportWidth: number}} RawCapture
  */
 
@@ -47,7 +47,7 @@ export const captureNext = async ({ pageId, tabId }) => {
 };
 
 const capture = async (tabId, { documentId, result }, isFirst) => {
-  const { url, title, language, isAtEnd, isDrawn, bottom, viewportWidth } = result;
+  const { url, title, isAtEnd, isDrawn, bottom, viewportWidth } = result;
   const reading = await runInPage(tabId, readVisibleBlocks, { isFirst, isAtEnd, bottom });
   if (reading.documentId !== documentId) throw new ReaderError(ErrorCode.PAGE_CHANGED);
   const blocks = reading.result;
@@ -56,7 +56,7 @@ const capture = async (tabId, { documentId, result }, isFirst) => {
   const screenshotUrl = hasImages && isDrawn ? await captureTab(tabId) : '';
   await findWindow(tabId); // fails if the user has switched tabs
   const pageId = toPageId(documentId, url);
-  return { pageId, tabId, title, language, blocks, screenshotUrl, viewportWidth };
+  return { pageId, tabId, title, blocks, screenshotUrl, viewportWidth };
 };
 
 /**

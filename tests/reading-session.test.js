@@ -13,7 +13,7 @@ const setUp = ({ parts = 3, blocks, describe, holdSpeech = false, voiceError, ..
   const page = { position: 0, id: 'page-1' };
   const held = [];
   const imageOnly = () => [{ type: 'image', imageUrl: `image-${page.position}` }];
-  const capture = (tabId) => ({ pageId: page.id, tabId, language: 'en', blocks: (blocks ?? imageOnly)() });
+  const capture = (tabId) => ({ pageId: page.id, tabId, blocks: (blocks ?? imageOnly)() });
   const pages = {
     captureCurrent: async (tabId) => capture(tabId),
     captureNext: async ({ pageId, tabId }) => {

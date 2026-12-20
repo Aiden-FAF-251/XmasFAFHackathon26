@@ -16,7 +16,8 @@ export const onlyLocal = (voices) => voices.filter(({ localService }) => localSe
 
 /**
  * Picks the chosen voice if it fits the language, else the best one for that language.
- * @returns {SpeechSynthesisVoice | undefined} undefined if this computer has no voice of its own
+ * @returns {SpeechSynthesisVoice | undefined} undefined if this computer has no voice of its own, or
+ *   none for Romanian, which nobody understands when an English voice reads it
  */
 export const pickVoice = (allVoices, { language, voiceName }) => {
   const voices = onlyLocal(allVoices);
@@ -27,6 +28,7 @@ export const pickVoice = (allVoices, { language, voiceName }) => {
     Number(voice.default) * 2 +
     Number(voice.lang.toLowerCase() === language?.toLowerCase());
   const candidates = voices.filter(speaksLanguage).sort((a, b) => score(b) - score(a));
+  if (candidates.length === 0 && language === 'ro') return undefined;
   return candidates[0] ?? chosen ?? voices.find((voice) => voice.default) ?? voices[0];
 };
 

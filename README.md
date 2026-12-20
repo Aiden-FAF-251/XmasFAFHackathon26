@@ -39,7 +39,7 @@ You can change them under Keyboard shortcuts on the browser's extensions page.
 
 1. **Start the local server** with `./start.sh` (or `start.bat` on Windows). It corrects and speaks Romanian text.
 2. **Start a model server.** Install [LM Studio](https://lmstudio.ai), download a model that can see images, such as `google/gemma-4-e4b`, and start the local server. The extension finds it at `http://localhost:1234`.
-3. **Check that the computer has a voice,** for other languages and as a backup. Windows and macOS include voices. Online voices are never used, because they send the text to another computer. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
+3. **Check that the computer has a voice,** as a backup for when the local server is off, and for Russian text. The backup for Romanian must be a Romanian voice. Windows and macOS include voices. Online voices are never used, because they send the text to another computer. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
 4. **Load the extension.** Open the browser's extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or `opera://extensions`), turn on Developer mode, choose Load unpacked, and pick the `extension` folder.
 5. Open a web page and press Alt+Shift+N.
 
@@ -59,7 +59,8 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 - Browsers do not let extensions read their own pages or the extension store.
 - Images can be described only while the browser window is not minimised or covered by another window, because browsers stop drawing it. Text is still read.
 - Reading to the end pauses after 30 parts, because some pages never end.
-- The shortcuts read Romanian pages, and pages that name no language, with the Romanian voice of the local server. Other languages, and everything while that server is off, use the browser's own voice, which does not expand abbreviations.
+- Everything is read as Romanian, so English text sounds wrong. The one exception is Russian text, which the shortcuts read with the browser's own voice.
+- While the local server is off, the shortcuts use the browser's Romanian voice, which does not expand abbreviations. If the computer has none, a notification says so.
 
 ## Testing on another system
 

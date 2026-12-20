@@ -15,7 +15,7 @@ beforeEach(() => {
         if (browser.accessError) throw new Error(browser.accessError);
         const { documentId, url, hasMoved, isDrawn, blocks } = browser;
         if (func === readVisibleBlocks) return [{ documentId, result: blocks }];
-        return [{ documentId, result: args.length > 0 ? { hasMoved, isDrawn, url, title: 'A', language: 'en', viewportWidth: 1200 } : url }];
+        return [{ documentId, result: args.length > 0 ? { hasMoved, isDrawn, url, title: 'A', viewportWidth: 1200 } : url }];
       },
     },
     tabs: {
@@ -28,7 +28,7 @@ beforeEach(() => {
 test('captures the current part, then the next one', async () => {
   const first = await captureCurrent(TAB);
   const { blocks } = browser;
-  assert.deepEqual(first, { pageId: 'doc https://site.test/a', tabId: TAB, title: 'A', language: 'en', blocks, screenshotUrl: 'data:image', viewportWidth: 1200 });
+  assert.deepEqual(first, { pageId: 'doc https://site.test/a', tabId: TAB, title: 'A', blocks, screenshotUrl: 'data:image', viewportWidth: 1200 });
   assert.equal((await captureNext(first)).pageId, first.pageId);
 });
 

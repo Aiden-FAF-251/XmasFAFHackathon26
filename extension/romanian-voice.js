@@ -1,8 +1,15 @@
 import { Player } from './player.js';
 import { SentenceSplitter } from './sentence-splitter.js';
 
-/** Pages often do not say their language, and this reader is made for Romanian ones. */
-const isRomanian = (language) => !language || /^(ro|mo)\b/iu.test(language);
+/**
+ * Everything is read as Romanian, except text that is mostly in Cyrillic letters, which our voice
+ * cannot read. The language a page declares is not used: Romanian sites often say they are in English.
+ */
+const languageOf = (text) => {
+  const cyrillic = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+  const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
+  return cyrillic > latin ? 'ru' : 'ro';
+};
 
 const splitSentences = (text) => {
   const splitter = new SentenceSplitter();
@@ -11,7 +18,7 @@ const splitSentences = (text) => {
 
 /**
  * A speech queue with the same methods as Speaker. Romanian text is corrected and spoken by our
- * local server. Other languages, and everything while the server is off, go to the browser's voice.
+ * local server. Russian text, and everything while the server is off, go to the browser's voice.
  */
 export class RomanianVoice {
   #prepare;
@@ -45,11 +52,12 @@ export class RomanianVoice {
    * Adds a text of any length to the queue.
    * @returns {Promise<void>} settles when it has been spoken or cleared; rejects if speech does not work
    */
-  say(text, { language = '' } = {}) {
+  say(text) {
+    const language = languageOf(text);
     const { promise, resolve, reject } = Promise.withResolvers();
     // Corrected now, not when its turn comes, so there is no gap between paragraphs.
-    const chunks = isRomanian(language) ? this.#correct(text) : null;
-    this.#queue.push({ text, language: language || 'ro', chunks, resolve, reject });
+    const chunks = language === 'ro' ? this.#correct(text) : null;
+    this.#queue.push({ text, language, chunks, resolve, reject });
     this.#advance();
     return promise;
   }
