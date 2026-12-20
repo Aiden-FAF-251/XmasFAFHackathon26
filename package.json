@@ -1,0 +1,7 @@
+{
+  "name": "spoken-page-reader",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.1.0" },
+  "scripts": { "test": "node --test tests/*.test.js" }
+}
