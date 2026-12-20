@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Permite microfonul – Cititor RO</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="microphone-page.js"></script>
+  </head>
+  <body class="popup">
+    <main class="app">
+      <h1>Permite microfonul</h1>
+      <p id="explanation">
+        Cititor RO are nevoie de microfon ca să audă întrebările tale. Înregistrarea rămâne pe acest
+        calculator și nu se salvează. Apasă butonul, apoi alege Permite în browser.
+      </p>
+      <button type="button" id="btn-allow" class="primary" aria-describedby="explanation" autofocus>
+        Permite microfonul
+      </button>
+      <p id="status" role="status" aria-atomic="true"></p>
+    </main>
+  </body>
+</html>

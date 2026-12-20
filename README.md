@@ -18,6 +18,24 @@ You can skip between sentences, change the speed, filter bad words, ask a questi
 
 Before each picture it says "Aici este o imagine.", then reads the text in the picture or describes it. This needs the model server. The picture is cut out of a screenshot, so the page scrolls to it for a moment and back, and its tab must stay in front. Otherwise the player says that it could not describe the picture and reads on.
 
+## Questions
+
+Under "Întreabă despre pagină" you can type a question about the page or the PDF, or ask it aloud with "Întreabă cu vocea". Speak after the beep, then press the button again. Reading pauses meanwhile. The local model answers from the text of the page, and Mihai reads the answer aloud. After a spoken question he first repeats what he understood. Alt+Shift+S stops him, and "Citește" goes on reading the page from where it was.
+
+The first time, a page opens that asks for the microphone. The recording stays on this computer, is never saved, and ends by itself after a minute.
+
+Spoken questions need one more package and a speech model of about 460 MB. Download them once, while online, then restart the local server. Typed questions work without them.
+
+```bash
+./venv/bin/pip install -r backend/requirements-stt.txt
+```
+
+```bash
+./venv/bin/python -c "from faster_whisper.utils import download_model; download_model('small')"
+```
+
+On Windows, use `venv\Scripts\python -m pip` and `venv\Scripts\python` instead.
+
 ## PDF files
 
 Choose "Deschide cititor PDF" in the popup, then pick a file from the computer. The page shows the chapters and how many pages are left, and reads on from page to page. The file never leaves the computer. Scanned PDFs have no text to read, and the page says so.
@@ -52,7 +70,8 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 ## Limits
 
 - Page text is exact, but the model can describe an image wrongly or misread text inside one. It gets the page title and the image's label to help. Do not rely on descriptions alone for payments, medical or legal matters.
-- The popup reads at most the first 8 parts of a very tall picture, and questions about the page use only its text, not its pictures.
+- The popup reads at most the first 8 parts of a very tall picture, and questions about the page use only its first 12,000 characters of text, not its pictures.
+- Spoken questions are sometimes misheard by a letter or two. The question that was understood is shown in the form, where it can be corrected and sent again.
 - Images smaller than 100 by 60 pixels, background images, and the contents of form fields are skipped.
 - Tables are read cell by cell.
 - It describes pages but does not click or type, so it works alongside a screen reader and does not replace one. Both may talk at once.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { askQuestion, checkHealth, prepareText, speakText } from '../extension/backend-client.js';
+import { askQuestion, checkHealth, prepareText, speakText, transcribeAudio } from '../extension/backend-client.js';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -42,4 +42,30 @@ test('tells apart a server that is off, slow or failing', async () => {
   await assert.rejects(checkHealth(), { code: 'failed', message: 'HTTP 503: broken' });
   fakeFetch(() => new Response('not json'));
   await assert.rejects(checkHealth(), { code: 'failed' });
+});
+
+test('sends a spoken question and returns its text', async () => {
+  let sent;
+  globalThis.fetch = async (url, options) => {
+    sent = { url, body: options.body };
+    return Response.json({ text: 'Ce prevede legea?' });
+  };
+  assert.equal(await transcribeAudio(new Blob(['sound'])), 'Ce prevede legea?');
+  assert.equal(sent.url, 'http://127.0.0.1:8000/api/transcribe');
+  assert.equal(sent.body.get('language'), 'ro');
+  assert.equal(await sent.body.get('file').text(), 'sound');
+});
+
+test('treats a recording that is too short to contain sound as silence', async () => {
+  globalThis.fetch = async () => new Response('no sound', { status: 400 });
+  assert.equal(await transcribeAudio(new Blob(['x'])), '');
+});
+
+test('says when speech recognition is not installed', async () => {
+  for (const status of [501, 503]) {
+    globalThis.fetch = async () => new Response('missing', { status });
+    await assert.rejects(transcribeAudio(new Blob(['sound'])), { code: 'no-recognition' });
+  }
+  globalThis.fetch = async () => new Response('broken', { status: 500 });
+  await assert.rejects(transcribeAudio(new Blob(['sound'])), { code: 'failed' });
 });

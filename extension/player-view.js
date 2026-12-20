@@ -1,5 +1,5 @@
 // The parts of the page that the popup and the PDF reader share. Both use the same element ids.
-import { askQuestion, checkHealth } from './backend-client.js';
+import { checkHealth } from './backend-client.js';
 import { loadSettings, saveSettings } from './settings.js';
 
 export const MAX_QUESTION_CONTEXT = 12_000; // the server gives the model no more characters than this
@@ -12,6 +12,9 @@ const ERRORS = {
   failed: 'Serverul local a întâmpinat o eroare. Încearcă din nou.',
   'protected-page': 'Browserul nu permite citirea acestei pagini.',
   'no-text': 'Pagina nu are text de citit.',
+  'no-recognition': 'Întrebările cu vocea nu sunt instalate pe acest calculator. Vezi README.',
+  'microphone-denied': 'Microfonul nu este permis. Permite-l în setările browserului sau ale calculatorului.',
+  'no-microphone': 'Microfonul nu poate fi folosit. Verifică dacă este conectat.',
 };
 
 export const byId = (id) => document.getElementById(id);
@@ -23,7 +26,9 @@ export const showStatus = (message) => {
   if (byId('status').textContent !== message) byId('status').textContent = message;
 };
 
-export const showError = (code) => showStatus(ERRORS[code] ?? ERRORS.failed);
+export const errorText = (code) => ERRORS[code] ?? ERRORS.failed;
+
+export const showError = (code) => showStatus(errorText(code));
 
 /** Puts the corrected words of a sentence in <mark>. Text from the page is never used as HTML. */
 const highlightChanges = (text, changes) => {
@@ -104,41 +109,6 @@ export const connectOptions = async ({ onSpeed, onFilter }) => {
   const settings = await loadSettings();
   showSpeed(settings.rate);
   byId('bad-words-toggle').checked = settings.filterBadWords;
-};
-
-const answerQuestion = async (readContext) => {
-  const context = await readContext();
-  if (!context) return;
-  byId('qa-answer').textContent = 'Caut răspunsul…';
-  byId('qa-meta').textContent = '';
-  try {
-    const { answer, latency_ms: milliseconds, model } = await askQuestion(context.text, byId('qa-question').value);
-    byId('qa-answer').textContent = answer;
-    const seconds = (milliseconds / 1000).toLocaleString('ro', { maximumFractionDigits: 1 });
-    byId('qa-meta').textContent = [model, `${seconds} s`, context.note].filter(Boolean).join(' · ');
-  } catch (error) {
-    console.warn('Question not answered:', error);
-    byId('qa-answer').textContent = ERRORS[error.code] ?? ERRORS.failed;
-  }
-};
-
-/**
- * @param {() => Promise<{text: string, note: string} | null>} readContext returns the text to answer
- *   from, with a note if it is not all of it; null if there is none (and says so itself)
- */
-export const connectQuestions = (readContext) => {
-  byId('qa-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = byId('qa-submit');
-    if (button.getAttribute('aria-disabled') === 'true') return;
-    // Not `disabled`, which would make a keyboard user lose their place.
-    button.setAttribute('aria-disabled', 'true');
-    try {
-      await answerQuestion(readContext);
-    } finally {
-      button.removeAttribute('aria-disabled');
-    }
-  });
 };
 
 export const showIfServerIsOff = async () => {

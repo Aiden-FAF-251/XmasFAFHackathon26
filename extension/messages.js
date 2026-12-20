@@ -8,6 +8,7 @@ export const messages = Object.freeze({
   nothingNew: 'Aici nu este nimic nou.',
   image: 'Aici este o imagine.',
   imageFailed: 'Aici este o imagine pe care nu am putut să o descriu.',
+  answerNotSpoken: 'Nu am putut citi răspunsul cu voce. Îl găsești în fereastra extensiei.',
   nothingToRepeat: 'Încă nu am ce repeta.',
   partLimit: (count) => `Am citit ${count} de părți și m-am oprit aici. Pornește din nou citirea până la sfârșit ca să continui.`,
 });

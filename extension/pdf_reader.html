@@ -105,10 +105,12 @@
             ></textarea>
             <p class="hint" id="qa-hint">Ex.: Rezumă în 3 puncte</p>
             <button type="submit" id="qa-submit">Întreabă</button>
+            <button type="button" id="btn-voice" aria-describedby="voice-hint">Întreabă cu vocea</button>
+            <p class="hint" id="voice-hint">Vorbește după semnalul sonor, apoi apasă din nou.</p>
           </form>
-          <p class="answer" id="qa-answer" aria-live="polite" aria-atomic="true">
-            Răspunsul va apărea aici.
-          </p>
+          <p id="qa-status" role="status" aria-atomic="true"></p>
+          <!-- Not a live region: our own voice reads the answer aloud. -->
+          <p class="answer" id="qa-answer">Răspunsul va apărea aici.</p>
           <p class="meta" id="qa-meta"></p>
         </section>
       </main>

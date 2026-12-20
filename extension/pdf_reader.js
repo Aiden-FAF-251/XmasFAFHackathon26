@@ -6,13 +6,14 @@ import {
   MAX_QUESTION_CONTEXT,
   byId,
   connectOptions,
-  connectQuestions,
   isActive,
   readOptions,
+  showError,
   showIfServerIsOff,
   showPlayerState,
   showStatus,
 } from './player-view.js';
+import { connectQuestions } from './questions.js';
 
 let pdf = null;
 let fileNumber = 0; // tells the pages of two files apart
@@ -31,10 +32,33 @@ const player = new PagePlayer({
     const hasJustStarted = isActive(newState) && !isActive(state);
     state = newState;
     showPlayerState(state);
-    if (hasJustStarted) announceSpeaking();
+    if (hasJustStarted) {
+      answerPlayer.pause();
+      announceSpeaking();
+    }
     if (hasJustEnded) readFrom(pageNumber + 1);
   },
 });
+
+const answerPlayer = new PagePlayer({
+  prepare: prepareText,
+  speak: speakText,
+  onChange: ({ status, error }) => {
+    if (status === 'error') showError(error);
+  },
+});
+
+const pauseAll = () => {
+  turn += 1;
+  player.pause();
+  answerPlayer.pause();
+};
+
+const speakAnswer = (text) => {
+  pauseAll();
+  announceSpeaking();
+  answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, readOptions());
+};
 
 const showPageNumbers = () => {
   const left = pdf.pageCount - pageNumber;
@@ -174,14 +198,14 @@ byId('btn-next').addEventListener('click', () => skip(1));
 byId('btn-raw').addEventListener('click', () => player.setRaw(!state.isRaw));
 byId('btn-page-prev').addEventListener('click', () => turnPage(-1));
 byId('btn-page-next').addEventListener('click', () => turnPage(1));
-connectQuestions(readContext);
-onOtherPageSpeaking(() => {
-  turn += 1;
-  player.pause();
-});
+connectQuestions({ readContext, pauseReading: pauseAll, speak: speakAnswer });
+onOtherPageSpeaking(pauseAll);
 
 await connectOptions({
-  onSpeed: (speed) => player.setSpeed(speed),
+  onSpeed: (speed) => {
+    player.setSpeed(speed);
+    answerPlayer.setSpeed(speed);
+  },
   onFilter: (filterBadWords) => player.setFilterBadWords(filterBadWords),
 });
 showPlayerState(player.state);

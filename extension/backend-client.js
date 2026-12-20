@@ -4,17 +4,20 @@ export const BACKEND_URL = 'http://127.0.0.1:8000';
 const HEALTH_TIMEOUT_MS = 5_000;
 const PREPARE_TIMEOUT_MS = 60_000; // a whole law is long
 const SPEAK_TIMEOUT_MS = 30_000;
+const TRANSCRIBE_TIMEOUT_MS = 60_000; // the first question also loads the speech model
 const ASK_TIMEOUT_MS = 130_000; // the server itself waits up to 120 seconds for the model
 
 export class BackendError extends Error {
   /**
-   * @param {'server-off' | 'timeout' | 'failed'} code
+   * @param {'server-off' | 'timeout' | 'no-recognition' | 'failed'} code
    * @param {string} detail technical detail for the console
+   * @param {number} [status] the HTTP status, if the server replied
    */
-  constructor(code, detail) {
+  constructor(code, detail, status) {
     super(detail);
     this.name = 'BackendError';
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -28,7 +31,7 @@ const send = async (path, options, timeout, readBody) => {
       credentials: 'omit',
     });
     if (!response.ok) {
-      throw new BackendError('failed', `HTTP ${response.status}: ${await response.text()}`);
+      throw new BackendError('failed', `HTTP ${response.status}: ${await response.text()}`, response.status);
     }
     return await readBody(response);
   } catch (error) {
@@ -65,3 +68,18 @@ export const speakText = (text) =>
 /** @returns {Promise<{answer: string, latency_ms: number, model: string}>} */
 export const askQuestion = (pageText, question) =>
   post('/api/ask', { page_text: pageText, question }, ASK_TIMEOUT_MS, readJson);
+
+/** @param {Blob} audio a spoken question @returns {Promise<string>} its text, '' if nothing was said */
+export const transcribeAudio = async (audio) => {
+  const body = new FormData();
+  body.append('file', audio, 'question.webm');
+  body.append('language', 'ro');
+  try {
+    return (await send('/api/transcribe', { method: 'POST', body }, TRANSCRIBE_TIMEOUT_MS, readJson)).text;
+  } catch (error) {
+    if (error.status === 400) return ''; // the button was pressed twice quickly, so there is no sound
+    // Speech recognition is optional: 501 means no package, 503 no downloaded model.
+    if ([501, 503].includes(error.status)) throw new BackendError('no-recognition', error.message);
+    throw error;
+  }
+};

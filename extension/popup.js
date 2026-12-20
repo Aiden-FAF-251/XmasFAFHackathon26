@@ -4,13 +4,13 @@ import {
   MAX_QUESTION_CONTEXT,
   byId,
   connectOptions,
-  connectQuestions,
   isActive,
   readOptions,
   showError,
   showIfServerIsOff,
   showPlayerState,
 } from './player-view.js';
+import { connectQuestions } from './questions.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { loadSettings } from './settings.js';
 
@@ -94,7 +94,11 @@ byId('btn-play').addEventListener('click', playOrPause);
 byId('btn-prev').addEventListener('click', () => tellPlayer('player-previous'));
 byId('btn-next').addEventListener('click', () => tellPlayer('player-next'));
 byId('btn-raw').addEventListener('click', () => tellPlayer('player-raw', { isRaw: !state.isRaw }));
-connectQuestions(readContext);
+connectQuestions({
+  readContext,
+  pauseReading: () => {}, // the offscreen page pauses when it is told that others need silence
+  speak: (text) => tellPlayer('speak-answer', { text, options: readOptions() }),
+});
 handleRequests(Target.POPUP, { showState });
 
 await connectOptions({
