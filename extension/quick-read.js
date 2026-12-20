@@ -3,22 +3,35 @@
 (() => {
   const HOST_ID = 'cititor-ro-quick-read-host';
 
+  const NOISE_SELECTOR = [
+    'nav', 'footer', 'aside', 'script', 'style', 'noscript', 'template',
+    '[role="navigation"]', '[role="dialog"]', '[role="alertdialog"]', '[aria-hidden="true"]',
+    '[id*="cookie" i]', '[class*="cookie" i]', '[id*="consent" i]', '[class*="consent" i]',
+    '[id*="gdpr" i]', '[class*="gdpr" i]', '[id*="cmplz" i]', '[class*="cmplz" i]',
+    '[id*="cky" i]', '[class*="cky" i]', '[id*="onetrust" i]', '[class*="onetrust" i]',
+    '#cititor-ro-quick-read-host', '#cititor-ro-quick-ask-host',
+  ].join(', ');
+
+  const COOKIE_LINE_RE = /\b(cookie(?:-?uri(?:le)?|s)?|preferințele tale privind cookie|politica de (?:cookie|confidențialitate)|acceptă toate|accept all cookies)\b/i;
+
   const extractPageForRead = () => {
     const selection = (window.getSelection()?.toString() || '').replace(/\s+/g, ' ').trim();
     const bodyClone = document.body?.cloneNode(true);
     if (bodyClone) {
-      for (const el of bodyClone.querySelectorAll('nav, footer, aside, script, style, noscript, template, [role="navigation"], [aria-hidden="true"], #cititor-ro-quick-read-host, #cititor-ro-quick-ask-host')) {
-        el.remove();
-      }
+      for (const el of bodyClone.querySelectorAll(NOISE_SELECTOR)) el.remove();
     }
     const cleanBody = (bodyClone?.innerText || document.body?.innerText || '').trim();
     const mainEl = document.querySelector('main, [role="main"]');
-    const mainRaw = (mainEl?.innerText || '').trim();
+    const mainClone = mainEl?.cloneNode(true);
+    if (mainClone) {
+      for (const el of mainClone.querySelectorAll(NOISE_SELECTOR)) el.remove();
+    }
+    const mainRaw = (mainClone?.innerText || '').trim();
     const raw = mainRaw.length >= 400 && mainRaw.length >= cleanBody.length * 0.5 ? mainRaw : cleanBody;
     const text = raw
       .split('\n')
       .map((line) => line.replace(/\s+/g, ' ').trim())
-      .filter((line) => /[\p{L}\p{N}]/u.test(line))
+      .filter((line) => /[\p{L}\p{N}]/u.test(line) && !COOKIE_LINE_RE.test(line))
       .join('\n\n')
       .slice(0, 500_000);
     return {
