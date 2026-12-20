@@ -1,13 +1,33 @@
-// Sleek floating Spotlight-style Quick-Read bar injected on demand via Alt+R.
-// Same minimal dark double-border design as Quick-Ask, without blocking the page below.
+// Sleek floating Spotlight-style Quick-Read bar toggled on demand via Alt+W.
+// Loaded as a dormant content script (zero DOM until Alt+W is pressed) so it never needs activeTab.
 (() => {
   const HOST_ID = 'cititor-ro-quick-read-host';
-  const existing = document.getElementById(HOST_ID);
-  if (existing) {
-    existing.dispatchEvent(new CustomEvent('cititor-ro-close'));
-    return;
-  }
-  if (!document.body) return;
+
+  const extractPageForRead = () => {
+    const selection = (window.getSelection()?.toString() || '').replace(/\s+/g, ' ').trim();
+    const main = document.querySelector('main, [role="main"], article') || document.body;
+    const raw = (main?.innerText || document.body?.innerText || '').trim();
+    const text = raw
+      .split('\n')
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter((line) => /[\p{L}\p{N}]/u.test(line))
+      .join('\n\n')
+      .slice(0, 500_000);
+    return {
+      url: location.href,
+      title: (document.title || '').slice(0, 200),
+      selection,
+      text: selection || text,
+    };
+  };
+
+  const toggleQuickRead = () => {
+    const existing = document.getElementById(HOST_ID);
+    if (existing) {
+      existing.dispatchEvent(new CustomEvent('cititor-ro-close'));
+      return;
+    }
+    if (!document.body) return;
 
   const host = document.createElement('div');
   host.id = HOST_ID;
@@ -256,8 +276,9 @@
   host.addEventListener('cititor-ro-close', cleanup);
   window.addEventListener('keydown', onKeyDown, true);
 
-  // Immediately start reading the current page (or selected text).
-  chrome.runtime.sendMessage({ quickRead: 'quick-read-start' }).then((res) => {
+  // Immediately start reading the current page (or selected text) without needing activeTab.
+  const pageData = extractPageForRead();
+  chrome.runtime.sendMessage({ quickRead: 'quick-read-start', page: pageData }).then((res) => {
     if (res?.state) applyState(res.state);
     else if (res?.error) {
       sentenceEl.textContent = res.error;
@@ -266,4 +287,7 @@
   }).catch(() => {
     sentenceEl.textContent = 'Nu am putut porni citirea. Verifică serverul local.';
   });
+  };
+
+  window.addEventListener('cititor-ro-toggle-quick-read', toggleQuickRead);
 })();

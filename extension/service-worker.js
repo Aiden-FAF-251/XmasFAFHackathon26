@@ -159,17 +159,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         await ensureReaderPage();
         if (message.quickRead === 'quick-read-start') {
           quickReadTabId = tabId;
-          const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
-          const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
-          if (!blocks || blocks.length === 0) return { error: 'Nu am găsit text de citit pe această pagină.' };
+          const page = message.page;
+          const text = String(page?.text || '').trim();
+          if (!text) return { error: 'Nu am găsit text de citit pe această pagină.' };
           const settings = await loadSettings();
           await request(Target.READER, 'player-open', {
             page: {
-              key: `${tabId} ${withoutFragment(page.url)}`,
+              key: `${tabId} ${withoutFragment(page.url || '')}`,
               tabId,
-              title: page.title,
-              selection: page.selection,
-              blocks: blocks.map((b) => (b.type === 'text' ? { ...b, text: b.text.slice(0, 500_000) } : b)),
+              title: String(page.title || '').slice(0, 200),
+              selection: String(page.selection || ''),
+              blocks: [{ type: 'text', text: text.slice(0, 500_000) }],
             },
             options: { speed: settings.rate || 1, filterBadWords: settings.filterBadWords ?? true, settings },
           });
