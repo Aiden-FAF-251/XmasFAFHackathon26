@@ -27,7 +27,7 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*", "file:///*"],
-      "js": ["shortcut-listener.js"],
+      "js": ["shortcut-listener.js", "quick-read.js"],
       "run_at": "document_start"
     }
   ],
