@@ -1,3 +1,4 @@
+import { prepareText } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
@@ -79,10 +80,31 @@ const playOrPause = async () => {
   });
 };
 
+const expandAbbreviations = async (text) => {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  try {
+    const chunks = await prepareText(trimmed, { filterBadWords: readOptions().filterBadWords });
+    const normalized = chunks.map((chunk) => chunk.normalized).filter(Boolean).join(' ');
+    return normalized || trimmed;
+  } catch {
+    return trimmed;
+  }
+};
+
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
-  return {text:page.text, note:'' };
+  const rawBody = page.text || '';
+  const expandedBody = await expandAbbreviations(rawBody.slice(0, 12_000));
+  const header = [
+    page.title ? `Titlul paginii: ${page.title}` : '',
+    page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const fullText = [header, expandedBody].filter(Boolean).join('\n\n');
+  return { text: fullText, note: '' };
 };
 
 byId('btn-play').addEventListener('click', playOrPause);
