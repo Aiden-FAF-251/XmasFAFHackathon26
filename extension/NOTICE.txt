@@ -1,0 +1,19 @@
+Rost • Local research prototype / prototip local
+Morphology derived from the public DEXonline dump. © dexonline contributors.
+https://dexonline.ro/licenta
+DOOM 3 orthographic guidance: https://doom.lingv.ro/studiu_introductiv/semne_grafice
+Map data © OpenStreetMap contributors, Open Database License 1.0
+https://www.openstreetmap.org/copyright
+Moldova extract via Geofabrik. Place names and street spellings are heuristic evidence.
+UD Romanian RRT and SiMoNERo (CC BY-SA 4.0):
+https://universaldependencies.org/treebanks/ro_rrt/
+https://universaldependencies.org/treebanks/ro_simonero/
+Form selection model trained locally on shortened Moldovan news and a research snapshot of laws:
+https://huggingface.co/datasets/endomorphosis/ipfs_moldova_laws
+For local evaluation. Review source-specific terms before redistribution.
+The RO/RU filter uses forms compiled from the local classifier trained with
+Romanian Wiktionary via https://kaikki.org/dictionary/Romanian/ and LDNOOBW
+https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/blob/master/ru
+Credit to the contributors of those projects. Derived list under CC BY-SA 4.0.
+Gemma and Piper use local loopback APIs. A page description transfers text and
+an optional viewport JPEG via Chrome session memory to a one-use reader tab.

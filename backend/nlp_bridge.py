@@ -11,6 +11,8 @@ import importlib
 import importlib.util
 import inspect
 import logging
+import time
+import httpx
 import re
 from typing import Any
 
@@ -24,7 +26,7 @@ MAX_SPEAK_CHARS = 5_000
 # Common Romanian/Moldovan abbreviations that end with a dot and must NOT split a sentence.
 NON_SPLITTING_ABBREVS = frozenset({
     "art", "alin", "cap", "nr", "pct", "lit", "obs", "ex", "fig", "tab", "cca", "dvs",
-    "mun", "str", "bd", "ap", "dr", "dl", "dna",
+    "mun", "str", "jud", "int", "bd", "ap", "dr", "dl", "dna",
     "șos", "şos", "com", "or", "aprox",
     "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel", "mob", "bl", "et", "sc",
     "r-nul", "s.r.l", "î.s", "î.m", "d.p.d.v", "ș.a.m.d", "ş.a.m.d",
@@ -179,8 +181,28 @@ def _accepts_filter_kwarg(fn: Any) -> bool:
     )
 
 
+class GemmaFallback:
+    """One shared budget across sentences, including recursive splits."""
+    def __init__(self):
+        self.calls = 0
+        self.offline = False
+        self.deadline = time.monotonic() + 22
+
+    def __call__(self, left, word, right, options):
+        from backend.qa_engine import qa_engine
+        remaining = self.deadline - time.monotonic()
+        if self.offline or self.calls >= 8 or remaining <= 0:
+            return None
+        self.calls += 1
+        try:
+            return qa_engine.choose(left, word, right, options, min(remaining, 8))
+        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, AttributeError):
+            self.offline = True
+            return None
+
+
 def _call_external_normalizer(
-    module: Any, sentence: str, filter_bad_words: bool
+    module: Any, sentence: str, filter_bad_words: bool, mode="mark", fallback=None
 ) -> tuple[str, list[dict[str, str]]]:
     """Call Participant 2's normalizer supporting either normalize_text() or normalize()."""
     fn = getattr(module, "normalize_text", None) or getattr(module, "normalize", None)
@@ -188,7 +210,11 @@ def _call_external_normalizer(
         return _fallback_normalize(sentence)
 
     if _accepts_filter_kwarg(fn):
-        result = fn(sentence, filter_bad_words=filter_bad_words)
+        options = {"filter_bad_words": filter_bad_words}
+        if "assist" in inspect.signature(fn).parameters:
+            options["assist"] = True
+            options.update(mode=mode, fallback=fallback)
+        result = fn(sentence, **options)
     else:
         result = fn(sentence)
 
@@ -200,37 +226,38 @@ def _call_external_normalizer(
 
 
 def _normalize_sentence(
-    module: Any | None, sentence: str, filter_bad_words: bool
+    module: Any | None, sentence: str, filter_bad_words: bool, mode="mark", fallback=None
 ) -> tuple[str, list[dict[str, str]]]:
     """Normalize one sentence, using the simple fallback if the NLP module fails."""
     if module is None:
         return _fallback_normalize(sentence)
     try:
-        return _call_external_normalizer(module, sentence, filter_bad_words)
+        return _call_external_normalizer(module, sentence, filter_bad_words, mode, fallback)
     except Exception as exc:
         logger.warning("External normalizer failed on a sentence; using fallback: %s", exc)
         return _fallback_normalize(sentence)
 
 
 def _prepare_sentence(
-    module: Any | None, sentence: str, filter_bad_words: bool
+    module: Any | None, sentence: str, filter_bad_words: bool, mode="mark", fallback=None
 ) -> list[dict[str, Any]]:
     """Normalize one sentence, halving it until every part is short enough for /api/speak."""
-    normalized, changes = _normalize_sentence(module, sentence, filter_bad_words)
+    normalized, changes = _normalize_sentence(module, sentence, filter_bad_words, mode, fallback)
     if len(normalized) <= MAX_SPEAK_CHARS or len(sentence) < 2:
         return [{"original": sentence, "normalized": normalized, "changes": changes}]
 
     parts: list[dict[str, Any]] = []
     for half in _split_long_sentence(sentence, max_chars=len(sentence) // 2):
-        parts.extend(_prepare_sentence(module, half, filter_bad_words))
+        parts.extend(_prepare_sentence(module, half, filter_bad_words, mode, fallback))
     return parts
 
 
-def prepare_chunks(raw_text: str, filter_bad_words: bool = True) -> list[dict[str, Any]]:
+def prepare_chunks(raw_text: str, filter_bad_words: bool = True, *, mode="mark", fallback=None) -> list[dict[str, Any]]:
     """Split raw_text into sentence chunks and normalize each chunk per API contract."""
     nlp_module, _ = _load_nlp_module()
     chunks: list[dict[str, Any]] = []
     for sentence in split_sentences(raw_text):
-        for part in _prepare_sentence(nlp_module, sentence, filter_bad_words):
-            chunks.append({"id": len(chunks), **part})
+        for part in _prepare_sentence(nlp_module, sentence, filter_bad_words, mode, fallback):
+            if part["normalized"].strip():
+                chunks.append({"id": len(chunks), **part})
     return chunks

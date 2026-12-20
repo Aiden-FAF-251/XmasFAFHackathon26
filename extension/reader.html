@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rost · Cititor RO</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body class="popup">
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <h1>Rost · Cititor RO</h1>
+          <p class="tagline">Text românesc, citit local</p>
+        </div>
+        <span class="badge" id="status" role="status" aria-atomic="true">Offline · local</span>
+      </header>
+
+      <a class="btn-secondary" href="popup.html">← Abrevieri, filtru și descriere</a>
+      <section class="card" aria-labelledby="chunk-title">
+        <div class="section-head">
+          <h2 id="chunk-title">Propoziția curentă</h2>
+          <span class="counter" id="chunk-progress">0 / 0</span>
+        </div>
+
+        <p class="chunk-text" id="chunk-normalized">
+          Apasă Citește pentru a asculta pagina sau textul selectat.
+        </p>
+
+        <!-- Closed at first: a listener does not need it, but it shows what our correction does. -->
+        <details class="corrections">
+          <summary>Ce s-a schimbat</summary>
+          <h3 class="label">Text original</h3>
+          <p class="chunk-text muted" id="chunk-original">Nicio propoziție încărcată.</p>
+          <h3 class="label">Schimbări</h3>
+          <ul class="changes-list" id="changes-list">
+            <li class="empty">Nicio schimbare până acum.</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="card" aria-label="Controlul citirii">
+        <div class="transport">
+          <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">
+            <span aria-hidden="true">◀</span> Anterior
+          </button>
+          <button type="button" id="btn-play" class="primary" autofocus>
+            <span aria-hidden="true">▶</span> Citește
+          </button>
+          <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">
+            Următor <span aria-hidden="true">▶</span>
+          </button>
+        </div>
+
+        <button type="button" id="btn-raw" class="btn-raw" aria-pressed="false">
+          Compară: voce fără corectare
+        </button>
+
+        <div class="field-row">
+          <label for="speed">Viteză</label>
+          <select id="speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+        </div>
+
+        <label class="toggle" for="bad-words-toggle">
+          <input type="checkbox" id="bad-words-toggle" checked />
+          <span>Filtru pe acest site și la citire</span>
+        </label>
+
+        <a class="btn-secondary" href="pdf_reader.html" target="_blank" rel="noopener">
+          Deschide cititor PDF
+        </a>
+      </section>
+
+      <section class="card" aria-labelledby="qa-title">
+        <h2 id="qa-title">Întreabă despre pagină</h2>
+        <details class="corrections">
+          <summary>Transcrie o întrebare audio</summary>
+          <label for="question-file">Fișier audio în română, maximum 2 minute și 25 MB</label>
+          <input type="file" id="question-file" accept=".wav,.mp3,.webm,.ogg,.flac,.m4a" />
+          <p id="question-status" role="status"></p>
+        </details>
+        <form id="qa-form">
+          <label class="sr-only" for="qa-question">Întrebare</label>
+          <textarea
+            id="qa-question"
+            rows="2"
+            required
+            aria-describedby="qa-hint"
+            placeholder="Ex.: Rezumă în 3 puncte"
+          ></textarea>
+          <p class="hint" id="qa-hint">Ex.: Rezumă în 3 puncte</p>
+          <button type="submit" id="qa-submit">Întreabă</button>
+          <button type="button" id="btn-voice" aria-describedby="voice-hint">Întreabă cu vocea</button>
+          <p class="hint" id="voice-hint">Vorbește după semnalul sonor, apoi apasă din nou.</p>
+        </form>
+        <p id="qa-status" role="status" aria-atomic="true"></p>
+        <!-- Not a live region: our own voice reads the answer aloud. -->
+        <p class="answer" id="qa-answer">Răspunsul va apărea aici.</p>
+        <p class="meta" id="qa-meta"></p>
+      </section>
+
+      <footer class="footer">Rulează pe acest calculator · fără date trimise în cloud</footer>
+    </main>
+  </body>
+</html>

@@ -1,8 +1,8 @@
+import {applyAlways,applyMode,siteChange,siteFor,effective} from './modes.mjs';
 // The parts of the page that the popup and the PDF reader share. Both use the same element ids.
 import { checkHealth } from './backend-client.js';
 import { loadSettings, saveSettings } from './settings.js';
 
-export const MAX_QUESTION_CONTEXT = 12_000; // the server gives the model no more characters than this
 const ACTIVE = ['preparing', 'loading', 'playing'];
 const READY = 'Offline · local';
 
@@ -102,13 +102,32 @@ export const connectOptions = async ({ onSpeed, onFilter }) => {
     await saveSettings({ rate: Number(target.value) });
     onSpeed(Number(target.value));
   });
-  byId('bad-words-toggle').addEventListener('change', async ({ target }) => {
-    await saveSettings({ filterBadWords: target.checked });
-    onFilter(target.checked);
+  const toggle = byId('bad-words-toggle');
+  const tab = location.pathname.endsWith('/reader.html')
+    ? (await chrome.tabs.query({active:true,currentWindow:true}))[0] : null;
+  const site = /^https?:/.test(tab?.url || '') ? siteFor(tab.url) : null;
+  let saved = await chrome.storage.local.get(site ? ['always',site] : ['always']);
+  let always = saved.always || {};
+  const current = () => effective(site ? saved[site] : null, always);
+  toggle.checked = current().filter;
+  toggle.addEventListener('change', async () => {
+    const next = {...current(), filter:toggle.checked};
+    try {
+      if (site) await applyMode(site,siteChange(saved[site],always,next),tab.id,always);
+      else await applyAlways({...always,filter:next.filter});
+    } catch (error) {
+      toggle.checked = current().filter;
+      showStatus(error.message);
+    }
   });
-  const settings = await loadSettings();
-  showSpeed(settings.rate);
-  byId('bad-words-toggle').checked = settings.filterBadWords;
+  chrome.storage.onChanged.addListener((changes,area) => {
+    if (area!=='local' || !(changes.always || changes[site])) return;
+    if (changes.always) always = changes.always.newValue || {};
+    if (site && changes[site]) saved[site] = changes[site].newValue;
+    toggle.checked = current().filter;
+    onFilter(toggle.checked);
+  });
+  showSpeed((await loadSettings(tab)).rate);
 };
 
 export const showIfServerIsOff = async () => {

@@ -25,7 +25,7 @@ except ImportError:  # Support older piper-tts (<1.9) package name or optional i
     except ImportError:
         SynthesisConfig = None  # type: ignore[assignment]
 
-MODELS_DIR = Path(__file__).resolve().parent / "models"
+MODELS_DIR = Path(os.getenv("READER_MODELS", Path(__file__).resolve().parent / "models"))
 DEFAULT_VOICE = os.getenv("PIPER_VOICE") or "mihai-medium"
 MAX_CACHE_ITEMS = 256
 # Cap total WAV cache RAM to ~50 MB so an 8 GB laptop stays responsive alongside Gemma 4.

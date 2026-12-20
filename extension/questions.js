@@ -1,3 +1,4 @@
+import {processText} from './modes.mjs';
 // The question form that the popup and the PDF reader share. Both use the same element ids.
 import { withoutMarkdown } from './answer-text.js';
 import { askQuestion, transcribeAudio } from './backend-client.js';
@@ -26,8 +27,12 @@ const answerQuestion = async (context, question) => {
   showProgress('Caut răspunsul…');
   byId('qa-answer').textContent = '';
   byId('qa-meta').textContent = '';
-  const reply = await askQuestion(context.text, question);
-  const answer = withoutMarkdown(reply.answer);
+  const reply = await askQuestion(context.text, question, showProgress);
+  const plain = withoutMarkdown(reply.answer);
+  const {always} = await chrome.storage.local.get({always:{}});
+  const answer = processText(plain, {
+    abbr:true, filter:byId('bad-words-toggle').checked, skip:always?.skip
+  }).text;
   showAnswer(answer, reply, context.note);
   showProgress('');
   return answer;
@@ -80,7 +85,10 @@ const askByVoice = async ({ readContext, pauseReading, speak }) => {
   }
   byId('qa-question').value = question;
   const answer = await answerQuestion(context, question);
-  speak(`Ai întrebat: ${question}\n\n${answer}`); // so the listener can tell if it was misheard
+  const heard = byId('bad-words-toggle').checked
+    ? processText(question, { abbr: false, filter: true }).text
+    : question;
+  speak(`Ai întrebat: ${heard}\n\n${answer}`); // so the listener can tell if it was misheard
 };
 
 /** Runs one question at a time and shows why it failed. */

@@ -5,7 +5,7 @@ import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { ReadingSession } from './reading-session.js';
-import { DEFAULT_SETTINGS } from './settings.js';
+import { DEFAULT_SETTINGS, loadSettings } from './settings.js';
 import { RomanianVoice } from './romanian-voice.js';
 import { Speaker } from './speaker.js';
 import { VisionClient } from './vision-client.js';
@@ -163,6 +163,21 @@ handleRequests(Target.READER, {
     answerPlayer.setSpeed(speed);
   },
   'player-filter': ({ filterBadWords }) => {
+    settings = {...settings,filterBadWords};
     pagePlayer.setFilterBadWords(filterBadWords);
+    answerPlayer.setFilterBadWords(filterBadWords);
   },
+});
+
+// Keep background playback synchronized even after the reader popup is closed.
+chrome.storage.onChanged.addListener(async (changes,area)=>{
+  if (area!=='local') return;
+  const key=pagePlayer.state.pageKey || '';
+  const url=key.slice(key.indexOf(' ')+1);
+  const site=/^https?:/.test(url) ? new URL(url).origin.replace(/:\d+$/,'')+'/*' : null;
+  if (!changes.always && !changes[site]) return;
+  const updated=await loadSettings({url});
+  settings={...settings,filterBadWords:updated.filterBadWords,filterSkip:updated.filterSkip};
+  pagePlayer.setFilterBadWords(settings.filterBadWords);
+  answerPlayer.setFilterBadWords(settings.filterBadWords);
 });

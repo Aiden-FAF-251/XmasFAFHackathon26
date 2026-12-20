@@ -1,7 +1,7 @@
+import { transcribeAudio } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
-  MAX_QUESTION_CONTEXT,
   byId,
   connectOptions,
   isActive,
@@ -76,18 +76,14 @@ const playOrPause = async () => {
         block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
       ),
     },
-    options: { ...readOptions(), settings: await loadSettings() },
+    options: { ...readOptions(), settings: await loadSettings({url:page.url}) },
   });
 };
 
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
-  const isCut = page.text.length > MAX_QUESTION_CONTEXT;
-  return {
-    text: page.text.slice(0, MAX_QUESTION_CONTEXT),
-    note: isCut ? 'doar începutul paginii (12.000 de caractere)' : '',
-  };
+  return {text:page.text, note:'' };
 };
 
 byId('btn-play').addEventListener('click', playOrPause);
@@ -99,11 +95,31 @@ connectQuestions({
   pauseReading: () => {}, // the offscreen page pauses when it is told that others need silence
   speak: (text) => tellPlayer('speak-answer', { text, options: readOptions() }),
 });
+byId('question-file').addEventListener('change', async ({target}) => {
+  const file = target.files[0];
+  if (!file) return;
+  const status = byId('question-status');
+  target.value = '';
+  if (file.size > 25 * 1024 * 1024) {
+    status.textContent = 'Fișierul depășește 25 MB.';
+    return;
+  }
+  target.disabled = true;
+  status.textContent = 'Transcriu întrebarea local…';
+  try {
+    const text = await transcribeAudio(file);
+    if (text) byId('qa-question').value = text;
+    status.textContent = text ? 'Verifică întrebarea și apasă Întreabă.' : 'Nu am detectat voce.';
+    byId('qa-question').focus();
+  } catch {
+    status.textContent = 'Verifică fișierul audio, durata și disponibilitatea modelului Whisper.';
+  } finally { target.disabled = false; }
+});
 handleRequests(Target.POPUP, { showState });
 
 await connectOptions({
   onSpeed: (speed) => tellPlayer('player-speed', { speed }),
-  onFilter: (filterBadWords) => tellPlayer('player-filter', { filterBadWords }),
+  onFilter: () => {}, // the offscreen player listens to storage changes directly
 });
 showState(await tellPlayer('player-state'));
 await showIfServerIsOff();

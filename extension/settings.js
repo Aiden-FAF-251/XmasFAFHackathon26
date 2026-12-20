@@ -1,9 +1,10 @@
+import {effective,siteFor} from './modes.mjs';
 export const DEFAULT_SETTINGS = Object.freeze({
-  serverUrl: 'http://localhost:1234',
+  serverUrl: 'http://127.0.0.1:8082',
   model: '', // empty: pick the first suitable model the server offers
   voiceName: '', // empty: pick a system voice that matches the text
   rate: 1, // for every voice, in the popup and with the shortcuts
-  filterBadWords: true,
+  filterBadWords: false,
 });
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
@@ -18,6 +19,12 @@ export const parseLocalServerUrl = (input) => {
   return url?.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname) ? url.origin : null;
 };
 
-export const loadSettings = () => chrome.storage.local.get(DEFAULT_SETTINGS);
+export async function loadSettings(tab) {
+  const settings = await chrome.storage.local.get(DEFAULT_SETTINGS);
+  const site = /^https?:/.test(tab?.url || '') ? siteFor(tab.url) : null;
+  const values = await chrome.storage.local.get(site ? ['always',site] : ['always']);
+  const mode = effective(site ? values[site] : null, values.always);
+  return {...settings, filterBadWords:mode.filter, filterSkip:mode.skip};
+}
 
 export const saveSettings = (settings) => chrome.storage.local.set(settings);

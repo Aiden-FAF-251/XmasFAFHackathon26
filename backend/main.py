@@ -4,15 +4,15 @@ from contextlib import asynccontextmanager
 import logging
 import os
 import re
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from backend.nlp_bridge import get_nlp_status, prepare_chunks, warmup_nlp
+from backend.nlp_bridge import GemmaFallback, get_nlp_status, prepare_chunks, warmup_nlp
 from backend.qa_engine import qa_engine
 from backend.stt_engine import stt_engine
 from backend.tts_engine import tts_engine
@@ -155,6 +155,10 @@ class PrepareRequest(BaseModel):
     )
 
 
+    mode: Literal["mark","skip","off"] = "mark"
+    use_gemma: bool = True
+
+
 class SpeakRequest(BaseModel):
     """Input payload for POST /api/speak."""
 
@@ -193,6 +197,23 @@ class AskRequest(BaseModel):
         description="Optional alias for image_base64 (data:image/...;base64,...).",
     )
 
+    mode: Literal["off", "mark", "skip"] = "off"
+
+    @model_validator(mode="before")
+    @classmethod
+    def adapt_rost_overview(cls, data):
+        """Accept the older Rost overview without relaxing normal Q&A validation."""
+        if not isinstance(data, dict) or "question" in data:
+            return data
+        if "screenshot" not in data and "mode" not in data:
+            return data
+        data = dict(data)
+        image = data.pop("screenshot", None)
+        if isinstance(image, str) and image:
+            data["image_base64"] = "data:image/jpeg;base64," + image
+        data["question"] = "Descrie pagina în cel mult patru propoziții scurte, inclusiv acțiunile disponibile."
+        return data
+
 
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
@@ -210,15 +231,19 @@ def health_check() -> dict[str, Any]:
 
 
 @app.post("/api/prepare")
-def prepare_text(payload: PrepareRequest) -> dict[str, Any]:
+def prepare_text(payload: PrepareRequest, response: Response) -> dict[str, Any]:
     """Split text into sentence chunks and apply Romanian normalization."""
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Field 'text' must not be empty.")
 
+    fallback = GemmaFallback() if payload.use_gemma else None
     chunks = prepare_chunks(
         raw_text=payload.text,
-        filter_bad_words=payload.filter_bad_words,
+        filter_bad_words=payload.filter_bad_words and payload.mode != "off",
+        mode=payload.mode, fallback=fallback,
     )
+    response.headers["X-Gemma-Calls"] = str(fallback.calls if fallback else 0)
+    response.headers["X-Gemma-Status"] = ("disabled" if not fallback else "offline" if fallback.offline else "limited" if fallback.calls >= 8 else "ok")
     return {"chunks": chunks}
 
 
@@ -269,11 +294,15 @@ def ask_question(payload: AskRequest) -> dict[str, Any]:
         )
 
     try:
-        return qa_engine.ask(
+        result = qa_engine.ask(
             page_text=payload.page_text,
             question=payload.question,
             image_input=image_input,
         )
+        if payload.mode != "off":
+            from nlp.normalizer import filter_only
+            result["answer"] = filter_only(result["answer"], payload.mode)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except TimeoutError as exc:

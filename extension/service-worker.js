@@ -1,3 +1,4 @@
+import './worker.mjs';
 import { ErrorCode, ReaderError, errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
 import { Target, handleRequests, request } from './protocol.js';
@@ -50,7 +51,7 @@ const sendCommand = async (command, tab) => {
     await ensureReaderPage();
     await request(Target.READER, command, {
       tabId: pageTab?.id ?? null,
-      settings: await loadSettings(),
+      settings: await loadSettings(pageTab),
     });
   } catch (error) {
     console.error(`Command ${command} failed:`, error);
@@ -66,7 +67,9 @@ const showNotice = ({ message }) =>
     message,
   });
 
-chrome.commands.onCommand.addListener(sendCommand);
+chrome.commands.onCommand.addListener((name, tab) => {
+  if (NEEDS_TAB.has(name) || name === 'repeat' || name === 'stop') return sendCommand(name, tab);
+});
 
 let lastCapture = Promise.resolve();
 
