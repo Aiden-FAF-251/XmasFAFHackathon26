@@ -150,6 +150,10 @@ class ReaderTests(unittest.TestCase):
             ("art. IV și V", "articolele patru și cinci"),
             ("art. I, II și IV", "articolele unu, doi și patru"),
             ("cap. II-IV", "capitolul doi-patru"),
+            ("Articolul IV", "Articolul patru"), ("textul articolului V", "textul articolului cinci"),
+            ("articolele IV și V", "articolele patru și cinci"),
+            ("începutul secolului XX", "începutul secolului douăzeci"),
+            ("un articol I. Popescu", "un articol I. Popescu"),
             # Without a cue such as "art." capital letters are not numerals.
             ("vitamina C și D", "vitamina C și D"), ("art. IV, M. Ion", "articolul patru, M. Ion"),
         ])

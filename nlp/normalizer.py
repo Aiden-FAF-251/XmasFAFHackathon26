@@ -143,7 +143,7 @@ def replacement(match, text, simple):
     if kind == "roman":
         # Single letters and acronyms are read as numerals only with an explicit cue.
         # The cue also covers a list, so "art. IV și V" reads both.
-        cue = (r"(?i:\b(?:cap|vol|art|sec|s)\.|\b(?:capitolul|secolul|volumul|al|a|clasa)\b)"
+        cue = (r"(?i:\b(?:cap|vol|art|sec|s)\.|\b(?:(?:articol|capitol|secol|volum)(?:ul|ului|ele|elor)|al|a|clasa)\b)"
                r"\s*(?:[IVXLCDM]+\s*(?:,|și\b|[-–])\s*)*$")
         if text.strip() == raw or re.search(cue, text[max(0, a-40):a]):
             return spoken_roman(raw), "rule"
