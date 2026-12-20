@@ -1,3 +1,4 @@
+import { processText } from './modes.mjs';
 import { Player } from './player.js';
 import { SentenceSplitter } from './sentence-splitter.js';
 
@@ -123,7 +124,10 @@ export class RomanianVoice {
     if (this.#current !== item) return;
     const unread = chunks ? await this.#playChunks(chunks) : item.text;
     if (this.#current !== item) return;
-    const sentences = splitSentences(unread);
+    const safeText = this.#getSettings().filterBadWords
+      ? processText(unread, { abbr: false, filter: true, skip:this.#getSettings().filterSkip }).text
+      : unread;
+    const sentences = splitSentences(safeText);
     await Promise.all(
       sentences.map((sentence) => this.#browserVoice.say(sentence, { language: item.language })),
     );

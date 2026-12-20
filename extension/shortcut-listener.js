@@ -12,7 +12,7 @@ window.addEventListener(
     } else if (event.code === 'KeyW') {
       event.preventDefault();
       event.stopPropagation();
-      window.dispatchEvent(new CustomEvent('cititor-ro-toggle-quick-read'));
+      chrome.runtime.sendMessage({ quickRead: 'quick-read-open' }).catch(() => {});
     }
   },
   true,

@@ -207,7 +207,9 @@ handleRequests(Target.READER, {
     answerPlayer.setSpeed(speed);
   },
   'player-filter': ({ filterBadWords }) => {
+    settings = {...settings,filterBadWords};
     pagePlayer.setFilterBadWords(filterBadWords);
+    answerPlayer.setFilterBadWords(filterBadWords);
   },
   'quick-ask-answer': ({ context, question }) => runQuickAsk(context, question),
   'quick-ask-voice-start': async () => {

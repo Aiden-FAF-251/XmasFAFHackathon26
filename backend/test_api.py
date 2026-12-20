@@ -599,6 +599,27 @@ def test_transcribe(client: TestClient) -> None:
     print("[PASS] POST /api/transcribe (suffix, prompt, PyAV in-memory, duration, 501/503/400/413)")
 
 
+def test_rost_compatibility(client: TestClient) -> None:
+    payload = {"text": "сука și căcat.", "filter_bad_words": True}
+    response = client.post("/api/prepare", json=payload)
+    assert response.json()["chunks"][0]["normalized"].count("[cenzurat]") == 2
+    with patch.object(qa_engine, "ask", return_value={"answer": "Test muie."}) as ask:
+        response = client.post("/api/ask", json={"page_text":"Titlu", "screenshot":"YWJj", "mode":"mark"})
+        assert response.json()["answer"] == "Test [cenzurat]."
+        assert ask.call_args.kwargs["image_input"] == "data:image/jpeg;base64,YWJj"
+    with patch.object(qa_engine, "choose", return_value="județul") as choose:
+        reply=client.post("/api/prepare", json={"text":"Adresa: jud. Iași, сука.", "mode":"skip"})
+        assert reply.headers["x-gemma-calls"]=="1" and choose.call_count==1
+        assert reply.json()["chunks"][0]["normalized"]=="Adresa: județul Iași."
+        assert "Iași" in choose.call_args.args[2]
+        client.post("/api/prepare", json={"text":"Adresa: jud. Iași", "use_gemma":False})
+        assert choose.call_count==1
+    with patch.object(qa_engine, "_answer", side_effect=lambda t,*args: {"answer":t[-5:]}) as ask_part:
+        assert qa_engine.ask("a"*7200+"FINAL","Test")["answer"]=="FINAL"
+        assert ask_part.call_count==4
+    print("[PASS] Rost overview, bilingual moderation and image handoff")
+
+
 def main() -> None:
     with TestClient(app) as client:
         test_health_cors_and_body_limit(client)
@@ -611,6 +632,7 @@ def main() -> None:
         test_ask_lmstudio_vision_and_security(client)
         test_prewarm_ollama(client)
         test_transcribe(client)
+        test_rost_compatibility(client)
     print("\nAll backend smoke & regression tests passed!")
 
 

@@ -1,3 +1,4 @@
+import './worker.mjs';
 import { readPageText } from './content.js';
 import { ErrorCode, ReaderError, errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
@@ -107,7 +108,23 @@ const showNotice = ({ message }) =>
     message,
   });
 
-chrome.commands.onCommand.addListener(sendCommand);
+chrome.commands.onCommand.addListener((name, tab) => {
+  if (name === 'quick-ask') {
+    openQuickAsk(tab).catch((error) => {
+      console.error('Command quick-ask failed:', error);
+      showNotice({ message: errorMessage(errorCodeOf(error)) });
+    });
+    return;
+  }
+  if (name === 'quick-read') {
+    openQuickRead(tab).catch((error) => {
+      console.error('Command quick-read failed:', error);
+      showNotice({ message: errorMessage(errorCodeOf(error)) });
+    });
+    return;
+  }
+  if (NEEDS_TAB.has(name) || name === 'repeat' || name === 'stop') return sendCommand(name, tab);
+});
 
 let lastCapture = Promise.resolve();
 
@@ -128,6 +145,51 @@ const openQuickRead = async (tab) => {
 
 let quickReadTabId = null;
 
+const setQuickReadTabId = async (tabId) => {
+  quickReadTabId = tabId;
+  try {
+    if (tabId == null) await chrome.storage?.session?.remove('quickReadTabId');
+    else await chrome.storage?.session?.set({ quickReadTabId: tabId });
+  } catch {
+    // Session storage is optional in tests or restricted contexts.
+  }
+};
+
+const getQuickReadTabId = async () => {
+  if (quickReadTabId != null) return quickReadTabId;
+  try {
+    const saved = await chrome.storage?.session?.get('quickReadTabId');
+    if (typeof saved?.quickReadTabId === 'number') {
+      quickReadTabId = saved.quickReadTabId;
+      return quickReadTabId;
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+  return null;
+};
+
+const startQuickRead = async (tabId) => {
+  await setQuickReadTabId(tabId);
+  const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
+  const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
+  if (!blocks || blocks.length === 0) return { error: 'Nu am găsit text de citit pe această pagină.' };
+  const settings = await loadSettings();
+  await request(Target.READER, 'player-open', {
+    page: {
+      key: `${tabId} ${withoutFragment(page.url || '')}`,
+      tabId,
+      title: String(page.title || '').slice(0, 200),
+      selection: String(page.selection || ''),
+      blocks: blocks.map((block) =>
+        block.type === 'text' ? { ...block, text: block.text.slice(0, 500_000) } : block,
+      ),
+    },
+    options: { speed: settings.rate || 1, filterBadWords: settings.filterBadWords ?? true, settings },
+  });
+  return { ok: true, state: await request(Target.READER, 'player-state') };
+};
+
 handleRequests(Target.BROWSER, {
   captureCurrent: inTurn(captureCurrent),
   captureNext: inTurn(captureNext),
@@ -135,11 +197,12 @@ handleRequests(Target.BROWSER, {
   showNotice,
   openReader: ensureReaderPage,
   quickReadState: async (state) => {
-    if (quickReadTabId == null) return;
+    const tabId = await getQuickReadTabId();
+    if (tabId == null) return;
     try {
-      await chrome.tabs.sendMessage(quickReadTabId, { quickReadState: state });
+      await chrome.tabs.sendMessage(tabId, { quickReadState: state });
     } catch {
-      quickReadTabId = null;
+      await setQuickReadTabId(null);
     }
   },
 });
@@ -158,49 +221,48 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         }
         await ensureReaderPage();
         if (message.quickRead === 'quick-read-start') {
-          quickReadTabId = tabId;
-          const page = message.page;
-          const text = String(page?.text || '').trim();
-          if (!text) return { error: 'Nu am găsit text de citit pe această pagină.' };
-          const settings = await loadSettings();
-          await request(Target.READER, 'player-open', {
-            page: {
-              key: `${tabId} ${withoutFragment(page.url || '')}`,
-              tabId,
-              title: String(page.title || '').slice(0, 200),
-              selection: String(page.selection || ''),
-              blocks: [{ type: 'text', text: text.slice(0, 500_000) }],
-            },
-            options: { speed: settings.rate || 1, filterBadWords: settings.filterBadWords ?? true, settings },
-          });
+          return await startQuickRead(tabId);
+        }
+        if (message.quickRead === 'quick-read-sync') {
+          await setQuickReadTabId(tabId);
           return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-play') {
+          await setQuickReadTabId(tabId);
+          const current = await request(Target.READER, 'player-state');
+          if (!current || current.total === 0 || current.status === 'idle') {
+            return await startQuickRead(tabId);
+          }
           await request(Target.READER, 'player-play');
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-pause') {
+          await setQuickReadTabId(tabId);
           await request(Target.READER, 'player-pause');
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-prev') {
+          await setQuickReadTabId(tabId);
           await request(Target.READER, 'player-previous');
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-next') {
+          await setQuickReadTabId(tabId);
           await request(Target.READER, 'player-next');
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-speed') {
+          await setQuickReadTabId(tabId);
           await request(Target.READER, 'player-speed', { speed: Number(message.speed) || 1 });
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-raw') {
+          await setQuickReadTabId(tabId);
           await request(Target.READER, 'player-raw', { isRaw: Boolean(message.isRaw) });
-          return { ok: true };
+          return { ok: true, state: await request(Target.READER, 'player-state') };
         }
         if (message.quickRead === 'quick-read-stop') {
-          if (quickReadTabId === tabId) quickReadTabId = null;
+          if ((await getQuickReadTabId()) === tabId) await setQuickReadTabId(null);
           await request(Target.READER, 'player-pause');
           return { ok: true };
         }

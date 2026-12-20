@@ -14,7 +14,10 @@ import threading
 import time
 from typing import Any
 
-DEFAULT_STT_MODEL = os.getenv("STT_MODEL", "small")
+LOCAL_WHISPER = Path(__file__).resolve().parent / "models" / "whisper-small"
+DEFAULT_STT_MODEL = os.getenv("STT_MODEL") or (
+    str(LOCAL_WHISPER) if (LOCAL_WHISPER / "model.bin").is_file() else "small"
+)
 DEFAULT_STT_LANGUAGE = os.getenv("STT_LANGUAGE", "ro")
 SAMPLE_RATE = 16000
 # Cap decoded voice questions to 2 minutes so compressed uploads cannot exhaust RAM/CPU.
@@ -108,7 +111,7 @@ class WhisperSTTEngine:
         if not self.is_installed():
             return "optional_not_installed (pip install -r backend/requirements-stt.txt)"
         state = "loaded" if self._model is not None else "installed"
-        return f"ready ({self.model_size}, {state})"
+        return f"ready ({Path(self.model_size).name}, {state})"
 
     def _get_model(self) -> Any:
         """Load faster-whisper model once on CPU with int8 quantization."""
@@ -185,7 +188,7 @@ class WhisperSTTEngine:
             "text": text,
             "language": detected_lang,
             "latency_ms": latency_ms,
-            "model": f"faster-whisper:{self.model_size}",
+            "model": f"faster-whisper:{Path(self.model_size).name}",
         }
 
 

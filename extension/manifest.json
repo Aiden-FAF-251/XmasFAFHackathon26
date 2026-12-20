@@ -1,13 +1,29 @@
 {
   "manifest_version": 3,
   "name": "Cititor RO",
-  "version": "0.1.0",
-  "description": "Citește paginile web cu voce românească și descrie imaginile, folosind doar acest calculator.",
+  "version": "0.6.2",
+  "description": "Citește pagini și PDF-uri în română, extinde abrevieri, filtrează limbajul vulgar și descrie imagini local.",
   "minimum_chrome_version": "126",
-  "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
-  "permissions": ["activeTab", "scripting", "storage", "offscreen", "notifications"],
-  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
-  "background": { "service_worker": "service-worker.js", "type": "module" },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "offscreen",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*", "file:///*"],
@@ -15,22 +31,57 @@
       "run_at": "document_start"
     }
   ],
-  "action": { "default_title": "Deschide Cititor RO", "default_popup": "popup.html" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": {
+    "default_title": "Deschide Cititor RO",
+    "default_popup": "reader.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "commands": {
     "quick-ask": {
-      "suggested_key": { "default": "Alt+Q" },
+      "suggested_key": {
+        "default": "Alt+Q"
+      },
       "description": "Deschide bara rapidă de întrebări (text și voce)"
     },
+    "quick-read": {
+      "suggested_key": {
+        "default": "Alt+W"
+      },
+      "description": "Deschide bara rapidă de citire pe pagină"
+    },
     "read-next": {
-      "suggested_key": { "default": "Alt+Shift+N" },
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
       "description": "Citește această parte a paginii sau partea următoare"
     },
     "toggle-read-to-end": {
-      "suggested_key": { "default": "Alt+Shift+A" },
       "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
-    "repeat": { "description": "Repetă ultima parte" },
-    "stop": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Oprește citirea" }
-  }
+    "repeat": {
+      "description": "Repetă ultima parte"
+    },
+    "stop": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Oprește citirea"
+    },
+    "abbr": {
+      "description": "Comută extinderea abrevierilor"
+    },
+    "filter": {
+      "description": "Comută filtrul de limbaj"
+    },
+    "describe": {
+      "description": "Descrie pagina și imaginea"
+    }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }

@@ -3,7 +3,6 @@ import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { openPdf } from './pdf_engine.js';
 import {
-  MAX_QUESTION_CONTEXT,
   byId,
   connectOptions,
   isActive,
@@ -187,9 +186,7 @@ const readContext = async () => {
   }
   const texts = await pdf.readAllTexts();
   const all = texts.join('\n\n');
-  if (all.length <= MAX_QUESTION_CONTEXT) return { text: all, note: '' };
-  const text = texts.slice(pageNumber - 1).join('\n\n').slice(0, MAX_QUESTION_CONTEXT);
-  return { text, note: `doar 12.000 de caractere, începând cu pagina ${pageNumber}` };
+  return {text:all, note:''};
 };
 
 byId('pdf-file').addEventListener('change', ({ target }) => {
@@ -214,7 +211,7 @@ await connectOptions({
     player.setSpeed(speed);
     answerPlayer.setSpeed(speed);
   },
-  onFilter: (filterBadWords) => player.setFilterBadWords(filterBadWords),
+  onFilter: (enabled) => {player.setFilterBadWords(enabled);answerPlayer.setFilterBadWords(enabled);},
 });
 showPlayerState(player.state);
 await showIfServerIsOff();

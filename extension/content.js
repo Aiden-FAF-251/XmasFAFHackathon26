@@ -11,7 +11,8 @@
 export const readPageText = () => {
   const SKIPPED =
     'nav, footer, aside, button, select, textarea, script, style, noscript, template, ' +
-    '[role=navigation], [role=dialog], [aria-hidden=true]';
+    '[role=navigation], [role=dialog], [aria-hidden=true], ' +
+    '#cititor-ro-quick-read-host, #cititor-ro-quick-ask-host';
   // Text inside these cannot be read from the page, so the model looks at them instead.
   const PICTURES = 'img, svg, canvas, video, iframe, embed, object';
   const MIN_PICTURE_WIDTH = 100; // smaller ones are icons

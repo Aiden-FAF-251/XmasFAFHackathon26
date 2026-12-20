@@ -197,6 +197,8 @@ def assisted(match, text, simple, blocked, fallback):
             form = context.grammatical(key+".", left.strip(), right.strip())
             if form:
                 return (form.capitalize() if raw.istitle() else form), "rule"
+        if key == "jud." and (not left.strip() or re.search(r"\b(?:în|din|prin|spre|in)\s*$", left, re.I)):
+            return "județul", "rule"
         choices_for_word = FALLBACK[key]
     else:
         result = replacement(match, text, simple)
@@ -232,6 +234,7 @@ def normalize(text, filter_bad_words=True, *, simple=False, assist=False, fallba
         normalized = re.sub(r"\s+([,.;!?])", r"\1", normalized)
         normalized = re.sub(r"([:;,])[,;]+", r"\1", normalized)
         normalized = re.sub(r"(?:[:,;]\s*)?\bși(?=[.!?]?$)", "", normalized).strip()
+        normalized = re.sub(r"[,;:]+(?=[.!?])", "", normalized)
         normalized = re.sub(r"^[,;:]\s*", "", normalized)
         if not re.search(r"\w", normalized):
             normalized = ""
