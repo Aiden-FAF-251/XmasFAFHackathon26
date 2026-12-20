@@ -214,6 +214,10 @@ def test_nlp_integration(client: TestClient) -> None:
     ], chunks
 
     # Street abbreviations must not end a sentence.
+    address = client.post(
+        "/api/prepare", json={"text": "Stau la bl. 5, et. 2, sc. 1. Sunați la tel. 022 123 456."}
+    )
+    assert len(address.json()["chunks"]) == 2, address.json()
     street = client.post("/api/prepare", json={"text": "Locuiește pe șos. Hîncești. Are casă."})
     assert len(street.json()["chunks"]) == 2, street.json()["chunks"]
     print("[PASS] NLP integration (PLAN.md example, health, abbreviations)")

@@ -68,7 +68,7 @@ def grammatical(key, left, right):
     number = re.match(r"\(?\d", right)
     roman = re.match(r"(?:al |a )?[IVXLCDM]+\b", right)
     # "IV, V" is a list, but in "IV, M. Ion" the second letter is an initial.
-    many = re.match(r"(?:\d+|[IVXLCDM]+)\s*(?:,|și\b|[-–])\s*(?:\d|(?![A-Z]\.\s*[A-Z])[IVXLCDM]+\b)", right)
+    many = re.match(r"(?:\d+|[IVXLCDM]+)\s*(?:,|[șs]i\b|[-–])\s*(?:\d|(?![A-Z]\.\s*[A-Z])[IVXLCDM]+\b)", right)
     if key == "art." and (number or roman):
         # PLAN.md explicitly specifies "Conform articolul unu" in the API example.
         if many:

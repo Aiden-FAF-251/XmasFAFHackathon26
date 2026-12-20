@@ -102,10 +102,10 @@ class ReaderTests(unittest.TestCase):
 
     def test_slow_patterns(self):
         # These took 0.8 s each when the time grew with the square of the length.
-        for tail in ("@", "xyz"):
-            with self.subTest(tail=tail):
+        for text in ("a." * 4000 + "@", "a." * 4000 + "xyz", "tel." + " " * 8000, "022-" * 2000):
+            with self.subTest(text=text[:10]):
                 start = perf_counter()
-                normalize("a." * 4000 + tail)
+                normalize(text)
                 self.assertLess(perf_counter() - start, 0.5)
 
     def test_thousands(self):
@@ -157,6 +157,48 @@ class ReaderTests(unittest.TestCase):
             # Without a cue such as "art." capital letters are not numerals.
             ("vitamina C și D", "vitamina C și D"), ("art. IV, M. Ion", "articolul patru, M. Ion"),
         ])
+
+    def test_phones(self):
+        home = "zero douăzeci și doi, o sută douăzeci și trei, patru sute cincizeci și șase"
+        self.assert_normalized([
+            ("tel. 022 123 456", "telefon " + home), ("Tel.: 022123456.", "Telefon: " + home + "."),
+            ("la (022) 123-456", "la " + home), ("022.123.456", home),
+            ("+373 69 123 456", "plus trei sute șaptezeci și trei, șaizeci și nouă, "
+             "o sută douăzeci și trei, patru sute cincizeci și șase"),
+            ("tel. 22-05-00", "telefon douăzeci și doi, zero cinci, zero zero"),
+            ("tel./fax: (022) 25-01-01", "telefon/fax: zero douăzeci și doi, douăzeci și cinci, zero unu, zero unu"),
+            ("sună la tel. 112", "sună la telefon o sută doisprezece"),
+            # These are amounts, dates and addresses, not phones.
+            ("telefonul costă 5 000 MDL", "telefonul costă cinci mii de lei moldovenești"),
+            ("un telefon 10 000 de lei", "un telefon zece mii de lei"),
+            ("telefon 12-03-2024", "telefon doisprezece martie două mii douăzeci și patru"),
+            ("192.168.100.200", "192.168.100.200"),
+        ])
+        self.assertEqual(normalize("+37369123456")["normalized"], normalize("+373 69 123 456")["normalized"])
+
+    def test_times(self):
+        self.assert_normalized([
+            ("ora 14:30", "ora paisprezece și treizeci"), ("ora 14.30", "ora paisprezece și treizeci"),
+            ("la 9:05", "la nouă și cinci"), ("ora 12:00", "ora douăsprezece"),
+            ("ora 22:02", "ora douăzeci și două și două"),
+            ("orele 8.00-17.00", "orele opt-șaptesprezece"), ("8:00 – 17:30", "opt – șaptesprezece și treizeci"),
+            # Not times: a Bible verse, a score, a decimal number and an impossible hour.
+            ("Ioan 3:16", "Ioan trei:șaisprezece"), ("scor 2:1", "scor doi:unu"),
+            ("14.30 la sută", "paisprezece virgulă trei zero la sută"), ("ora 25:30", "ora douăzeci și cinci:treizeci"),
+        ])
+
+    def test_addresses(self):
+        self.assert_normalized([
+            ("bl. 5, et. 2, sc. 1", "blocul cinci, etajul doi, scara unu"), ("bl. A, sc.B", "blocul A, scara B"),
+            # Without a number or a letter these may mean something else.
+            ("Sc. nr. 3", "Sc. numărul trei"), ("Ion et. Maria", "Ion et. Maria"),
+        ])
+        self.assertEqual(len(prepare("Stau la bl. 5, et. 2. Sun la tel. 022 123 456.")["chunks"]), 2)
+
+    def test_and_without_diacritics(self):
+        for word in ("și", "şi", "si"):
+            self.assertEqual(normalize(f"secolelor XVIII {word} XIX")["normalized"].split()[-1], "nouăsprezece")
+            self.assertTrue(normalize(f"art. 1 {word} 2")["normalized"].startswith("articolele unu "))
 
     def test_acronyms(self):
         self.assert_normalized([

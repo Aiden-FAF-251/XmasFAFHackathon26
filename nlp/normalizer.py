@@ -3,11 +3,14 @@ import re
 from functools import lru_cache
 
 from . import disambiguator as context
-from .numerals import DATE, NUMBER, ROMAN, needs_de, split_number, spoken_date, spoken_number, spoken_roman
+from .numerals import (DATE, LABELLED_PHONE, NUMBER, PHONE, PHONE_LABEL, ROMAN, TIME, needs_de, split_number,
+                       spoken_date, spoken_number, spoken_phone, spoken_roman, spoken_time)
 from .resources import abbreviations, modern, read, load
 from . import moderation
 
 FALLBACK = load("fallback.json")
+ADDRESS = load("hints.json")["address"]
+AND = "[șşs]i"  # many people type "si" without diacritics
 
 WORDS = {modern(k).lower(): v for k, v in abbreviations().items()}
 BAD = [w.strip() for w in read("bad_words.txt").splitlines() if w.strip() and not w.startswith("#")]
@@ -44,6 +47,10 @@ def scanner(simple=False, filter_bad_words=True, assist=False):
     rules = {}
     if not simple:
         rules["contact"] = r"(?i:(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-z]{2,})"
+        rules["phone"] = rf"(?i:(?<![\w+])(?:{LABELLED_PHONE}|{PHONE}))"
+        rules["time"] = rf"(?i:(?<![\w:.,]){TIME})"
+        # "bl. 5" and "sc. A" are parts of an address; alone, "sc." may also mean a school.
+        rules["address"] = rf"(?i:(?<!\w)(?:{choices(ADDRESS)}))(?=[ \t]*(?:\d|[A-Z](?![\w.])))"
         rules["amount"] = rf"(?i:(?<!\w){NUMBER}[ \t]*(?:MDL|EUR|USD)\b)"
         rules["date"] = rf"(?<!\w){DATE}(?!\w)"
         known = [k for k in keys if k.count(".") > 1]
@@ -53,7 +60,7 @@ def scanner(simple=False, filter_bad_words=True, assist=False):
             rules["bad"] = rf"(?i:\b(?:{choices(with_old_diacritics(BAD))})\b)"
         if assist:
             rules["masked"] = moderation.MASKED
-        rules["article"] = r"(?i:\bart\.[ \t]*\d{1,9})(?!\w|\s*(?:și\b|[-–,])\s*\d|\.\d)"
+        rules["article"] = rf"(?i:\bart\.[ \t]*\d{{1,9}})(?!\w|\s*(?:{AND}\b|[-–,])\s*\d|\.\d)"
         rules["money"] = rf"(?i:(?<!\w)(?:MDL|USD|EUR)\s*{NUMBER}(?!\w))"
         rules["number"] = rf"(?i:(?<!\w){NUMBER}(?:[ \t]*(?:%|MDL\b|USD\b|EUR\b))?)(?!\w)"
         rules["roman"] = rf"\b{ROMAN}(?<=[IVXLCDM])\b"
@@ -83,7 +90,8 @@ def sentences(text):
     # Mask punctuation by offset only. Original text is retained for the UI.
     mask = list(text)
     for match in scanner(False, False, True).finditer(text):
-        if match.lastgroup in ("guard", "contact", "masked", "candidate", "known", "abbr", "article", "date", "number", "money", "amount"):
+        if match.lastgroup in ("guard", "contact", "masked", "candidate", "known", "abbr", "article", "date", "number", "money", "amount",
+                               "phone", "time", "address"):
             mask[match.start():match.end()] = "x" * len(match[0])
             # A time abbreviation may also close a sentence ("10 min. Apoi ...").
             if match[0].lower() in ("min.", "sec.", "m.", "etc.") and re.match(
@@ -140,11 +148,21 @@ def replacement(match, text, simple):
         return modern(raw), "rule"
     if kind == "date":
         return spoken_date(raw), "rule"
+    if kind == "time":
+        return spoken_time(raw), "rule"
+    if kind == "phone":
+        label = re.match(rf"(?i:{PHONE_LABEL})|", raw)[0]
+        spoken_label = re.sub(r"(?i)(?<=^tel)\.", "efon", re.sub(r"(?i)(?<=^mob)\.", "il", label))
+        return spoken_label + spoken_phone(raw[len(label):]), "rule"
+    if kind == "address":
+        value = ADDRESS[raw.lower()]
+        space = " " if text[b:b+1].isalnum() else ""
+        return (value.capitalize() if raw.istitle() else value) + space, "rule"
     if kind == "roman":
         # Single letters and acronyms are read as numerals only with an explicit cue.
         # The cue also covers a list, so "art. IV și V" reads both.
         cue = (r"(?i:\b(?:cap|vol|art|sec|s)\.|\b(?:(?:articol|capitol|secol|volum)(?:ul|ului|ele|elor)|al|a|clasa)\b)"
-               r"\s*(?:[IVXLCDM]+\s*(?:,|și\b|[-–])\s*)*$")
+               rf"\s*(?:[IVXLCDM]+\s*(?:,|{AND}\b|[-–])\s*)*$")
         if text.strip() == raw or re.search(cue, text[max(0, a-40):a]):
             return spoken_roman(raw), "rule"
         return raw, "rule"
