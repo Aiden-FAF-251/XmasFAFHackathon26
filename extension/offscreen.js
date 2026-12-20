@@ -1,4 +1,6 @@
+import { prepareText, speakText } from './backend-client.js';
 import { cropImages } from './image-cropper.js';
+import { PagePlayer } from './page-player.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { ReadingSession } from './reading-session.js';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -43,15 +45,63 @@ const session = new ReadingSession({
   },
 });
 
+const pagePlayer = new PagePlayer({
+  prepare: prepareText,
+  speak: speakText,
+  onChange: async (state) => {
+    try {
+      await request(Target.POPUP, 'showState', state);
+    } catch {
+      // The popup is closed, which is the normal case.
+    }
+  },
+});
+let isPausedByShortcut = false; // the next press of the same shortcut resumes the player
+
 /** Replies as soon as the command has started; reading carries on long after. */
 const command = (run) => (payload) => {
   settings = payload.settings;
+  isPausedByShortcut = false;
+  pagePlayer.pause(); // two voices must never overlap
   run(payload.tabId);
+};
+
+const readToEnd = command((tabId) => session.toggleReadToEnd(tabId));
+
+/** Pauses or resumes whatever is being read, so a listener does not have to open the popup. */
+const toggleReading = (payload) => {
+  if (pagePlayer.isActive) {
+    pagePlayer.pause();
+    isPausedByShortcut = true;
+  } else if (isPausedByShortcut) {
+    isPausedByShortcut = false;
+    pagePlayer.play();
+  } else {
+    readToEnd(payload);
+  }
+};
+
+/** Wraps a button of the popup that makes the player speak. */
+const speaking = (run) => (payload) => {
+  isPausedByShortcut = false;
+  session.interrupt();
+  run(payload);
 };
 
 handleRequests(Target.READER, {
   'read-next': command((tabId) => session.readNext(tabId)),
-  'toggle-read-to-end': command((tabId) => session.toggleReadToEnd(tabId)),
+  'toggle-read-to-end': toggleReading,
   repeat: command(() => session.repeat()),
   stop: command(() => session.stop()),
+  'player-state': () => pagePlayer.state,
+  'player-open': speaking(({ page, options }) => pagePlayer.open(page, options)),
+  'player-play': speaking(() => pagePlayer.play()),
+  'player-next': speaking(() => pagePlayer.next()),
+  'player-previous': speaking(() => pagePlayer.previous()),
+  'player-raw': speaking(({ isRaw }) => pagePlayer.setRaw(isRaw)),
+  'player-pause': () => pagePlayer.pause(),
+  'player-speed': ({ speed }) => pagePlayer.setSpeed(speed),
+  'player-filter': ({ filterBadWords }) => {
+    pagePlayer.setFilterBadWords(filterBadWords);
+  },
 });

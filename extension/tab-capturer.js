@@ -1,4 +1,5 @@
 import { ErrorCode, ReaderError } from './errors.js';
+import { withoutFragment } from './page-address.js';
 import { preparePage } from './page-scroller.js';
 import { readVisibleBlocks } from './page-text.js';
 
@@ -57,11 +58,7 @@ const capture = async (tabId, { documentId, result }, isFirst) => {
   return { pageId, tabId, title, language, blocks, screenshotUrl, viewportWidth };
 };
 
-/**
- * Includes the address because web apps change pages without loading a new document. Plain
- * fragments are left out: many pages update them while scrolling.
- */
-const toPageId = (documentId, url) => `${documentId} ${url.replace(/#(?![/!]).*$/u, '')}`;
+const toPageId = (documentId, url) => `${documentId} ${withoutFragment(url)}`;
 
 const runInPage = async (tabId, func, ...args) => {
   const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func, args });

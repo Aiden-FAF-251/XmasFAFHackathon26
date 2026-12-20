@@ -1,4 +1,4 @@
-# XmasFAFHackathon26: Spoken Page Reader
+# XmasFAFHackathon26: Cititor RO
 
 A browser extension that reads web pages aloud for blind people, including their images. For the part of the page on screen it:
 
@@ -10,14 +10,20 @@ Then it scrolls on and does the next part. Images never leave the computer and a
 
 It is built for Windows, macOS and Linux, in Chrome, Edge, Brave and Opera (version 126 of Chromium or later). **So far it has only been tested in Opera 142 on macOS.** See [Testing on another system](#testing-on-another-system).
 
+## Reading in Romanian
+
+The toolbar button opens a player that reads the whole page, or only the selected text, with a Romanian voice. It says abbreviations, numbers and dates as words, and shows what it changed. It needs the local server: run `./start.sh` (or `start.bat` on Windows) first.
+
+You can skip between sentences, change the speed, filter bad words, ask a question about the page, and compare the result with the uncorrected voice. Reading goes on when the popup closes.
+
 ## Shortcuts
 
 On a Mac keyboard, Alt is the Option key.
 
 | Keys | Action |
 |---|---|
-| Alt+Shift+N, or the toolbar button | Read this part of the page; press again for the next part |
-| Alt+Shift+A | Read to the end; press again to pause or resume |
+| Alt+Shift+N | Read this part of the page; press again for the next part |
+| Alt+Shift+A | Read to the end; press again to pause or resume. Also pauses and resumes the popup's reading |
 | Alt+Shift+R | Repeat the last part |
 | Alt+Shift+S | Stop |
 

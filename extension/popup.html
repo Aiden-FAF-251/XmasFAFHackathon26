@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cititor RO</title>
     <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="popup.js"></script>
   </head>
   <body class="popup">
     <main class="app">
@@ -43,13 +44,17 @@
           <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">
             <span aria-hidden="true">◀</span> Anterior
           </button>
-          <button type="button" id="btn-play" class="primary">
+          <button type="button" id="btn-play" class="primary" autofocus>
             <span aria-hidden="true">▶</span> Citește
           </button>
           <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">
             Următor <span aria-hidden="true">▶</span>
           </button>
         </div>
+
+        <button type="button" id="btn-raw" class="btn-raw" aria-pressed="false">
+          Compară: voce fără corectare
+        </button>
 
         <div class="field-row">
           <label for="speed">Viteză</label>

@@ -62,10 +62,9 @@ const showNotice = ({ message }) =>
   chrome.notifications.create({
     type: 'basic',
     iconUrl: 'icons/icon-128.png',
-    title: 'Spoken Page Reader',
+    title: 'Cititor RO',
     message,
   });
 
 chrome.commands.onCommand.addListener(sendCommand);
-chrome.action.onClicked.addListener((tab) => sendCommand('read-next', tab));
-handleRequests(Target.BROWSER, { captureCurrent, captureNext, showNotice });
+handleRequests(Target.BROWSER, { captureCurrent, captureNext, showNotice, openReader: ensureReaderPage });

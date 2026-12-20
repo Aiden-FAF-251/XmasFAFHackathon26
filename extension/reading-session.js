@@ -122,6 +122,11 @@ export class ReadingSession {
     return this.#start(() => this.#announce(messages.stopped));
   }
 
+  /** Stops without a word, because something else is about to speak. */
+  interrupt() {
+    return this.#start(async () => {});
+  }
+
   /** Interrupts the current activity and runs a new one once the old one has let go of the page. */
   #start(activity, { runningTabId = null } = {}) {
     this.#abort.abort();

@@ -242,3 +242,12 @@ test('repeat after interrupted capture repeats the last heard part instead of th
   assert.deepEqual(log.spoken, [...heard(1), messages.stopped, ...heard(1)]);
   assert.equal(log.requests.length, 1);
 });
+
+test('interrupt stops reading without saying anything', async () => {
+  const { session, log } = setUp({ holdSpeech: true });
+  session.toggleReadToEnd(TAB);
+  await settle();
+  const spoken = log.spoken.length;
+  await session.interrupt();
+  assert.equal(log.spoken.length, spoken);
+});

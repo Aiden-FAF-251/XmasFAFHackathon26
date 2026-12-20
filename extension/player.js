@@ -46,10 +46,15 @@ export class Player {
     };
   }
 
-  /** Replaces the text. Does not start reading. @param {object[]} chunks from /api/prepare */
-  load(chunks) {
+  /**
+   * Replaces the text. Does not start reading.
+   * @param {object[]} chunks from /api/prepare
+   * @param {number} [index] the sentence to start from
+   */
+  load(chunks, index = 0) {
     this.stop();
     this.#chunks = chunks;
+    this.#index = Math.max(Math.min(index, chunks.length - 1), 0);
     if (chunks.length > 0) this.#setStatus('paused');
   }
 
