@@ -11,10 +11,7 @@
 export const readPageText = () => {
   const SKIPPED =
     'nav, footer, aside, button, select, textarea, script, style, noscript, template, ' +
-    '[role=navigation], [role=dialog], [role=alertdialog], [aria-hidden=true], ' +
-    '[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], ' +
-    '[id*="gdpr" i], [class*="gdpr" i], [id*="cmplz" i], [class*="cmplz" i], ' +
-    '[id*="cky" i], [class*="cky" i], [id*="onetrust" i], [class*="onetrust" i]';
+    '[role=navigation], [role=dialog], [aria-hidden=true]';
   // Text inside these cannot be read from the page, so the model looks at them instead.
   const PICTURES = 'img, svg, canvas, video, iframe, embed, object';
   const MIN_PICTURE_WIDTH = 100; // smaller ones are icons
