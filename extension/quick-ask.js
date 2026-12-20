@@ -134,21 +134,11 @@
 
   const leftMeta = document.createElement('div');
   leftMeta.className = 'left-meta';
-  const brand = document.createElement('span');
-  brand.className = 'brand';
-  const spark = document.createElement('span');
-  spark.className = 'spark';
-  spark.setAttribute('aria-hidden', 'true');
-  spark.textContent = '✦';
-  const brandText = document.createElement('span');
-  brandText.textContent = 'Cititor RO · Local';
-  brand.append(spark, brandText);
-
   const statusEl = document.createElement('span');
   statusEl.className = 'status';
   statusEl.setAttribute('role', 'status');
   statusEl.setAttribute('aria-atomic', 'true');
-  leftMeta.append(brand, statusEl);
+  leftMeta.append(statusEl);
 
   const actions = document.createElement('div');
   actions.className = 'actions';
@@ -165,18 +155,6 @@
     '<line x1="12" y1="17" x2="12" y2="21"></line>' +
     '<line x1="8" y1="21" x2="16" y2="21"></line></svg>';
 
-  const sendBtn = document.createElement('button');
-  sendBtn.type = 'button';
-  sendBtn.className = 'primary-btn';
-  sendBtn.setAttribute('aria-label', 'Trimite întrebarea (Enter)');
-  sendBtn.title = 'Trimite (Enter)';
-  sendBtn.innerHTML =
-    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<line x1="6" y1="10" x2="6" y2="14"></line>' +
-    '<line x1="10" y1="6" x2="10" y2="18"></line>' +
-    '<line x1="14" y1="9" x2="14" y2="15"></line>' +
-    '<path d="M18 5l.8 1.8L20.6 7.6l-1.8.8L18 10.2l-.8-1.8-1.8-.8 1.8-.8z" fill="currentColor" stroke="none"></path></svg>';
-
   const stopBtn = document.createElement('button');
   stopBtn.type = 'button';
   stopBtn.className = 'stop-circle';
@@ -187,7 +165,7 @@
   stopSq.setAttribute('aria-hidden', 'true');
   stopBtn.append(stopSq);
 
-  actions.append(micBtn, sendBtn, stopBtn);
+  actions.append(micBtn, stopBtn);
   toolbar.append(leftMeta, actions);
 
   const answerBox = document.createElement('div');
@@ -221,7 +199,7 @@
 
   const setBusy = (busy, msg = '') => {
     isBusy = busy;
-    sendBtn.disabled = busy;
+    micBtn.disabled = busy;
     input.disabled = busy;
     if (msg) statusEl.textContent = msg;
   };
@@ -338,10 +316,6 @@
   });
 
   micBtn.addEventListener('click', toggleVoice);
-  sendBtn.addEventListener('click', () => {
-    if (input.value.trim()) submitQuestion();
-    else toggleVoice();
-  });
   stopBtn.addEventListener('click', onStopClick);
   backdrop.addEventListener('click', (event) => {
     if (event.target === backdrop) cleanup();
