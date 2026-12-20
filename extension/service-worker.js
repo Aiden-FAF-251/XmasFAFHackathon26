@@ -1,6 +1,8 @@
 import './worker.mjs';
+import { readPageText } from './content.js';
 import { ErrorCode, ReaderError, errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
+import { withoutFragment } from './page-address.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { loadSettings } from './settings.js';
 import { captureCurrent, captureNext, capturePicture } from './tab-capturer.js';
@@ -67,7 +69,44 @@ const showNotice = ({ message }) =>
     message,
   });
 
+const openQuickAsk = async (tab) => {
+  const pageTab = await findPageTab(tab);
+  if (pageTab?.id == null) {
+    throw new ReaderError(ErrorCode.PROTECTED_PAGE, 'no active page tab');
+  }
+  await chrome.scripting.executeScript({ target: { tabId: pageTab.id }, files: ['quick-ask.js'] });
+};
+
+const collectTabContext = async (tabId, windowId) => {
+  const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
+  const rawBody = page.text || '';
+  const header = [
+    page.title ? `Titlul paginii: ${page.title}` : '',
+    page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+    page.selection ? `Text selectat de utilizator:\n${page.selection}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  let imageBase64 = null;
+  if (chrome.tabs?.captureVisibleTab) {
+    try {
+      const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 60 });
+      if (dataUrl && dataUrl.length <= 4_000_000) imageBase64 = dataUrl;
+    } catch {
+      // Text context alone still works if screenshot capture is unavailable.
+    }
+  }
+  return { header, rawBody, imageBase64 };
+};
+
 chrome.commands.onCommand.addListener((name, tab) => {
+  if (name === 'quick-ask') {
+    openQuickAsk(tab).catch((error) => {
+      console.error('Command quick-ask failed:', error);
+      showNotice({ message: errorMessage(errorCodeOf(error)) });
+    });
+    return;
+  }
   if (NEEDS_TAB.has(name) || name === 'repeat' || name === 'stop') return sendCommand(name, tab);
 });
 
@@ -86,4 +125,47 @@ handleRequests(Target.BROWSER, {
   capturePicture: inTurn(capturePicture),
   showNotice,
   openReader: ensureReaderPage,
+});
+
+// Dedicated, strictly allowlisted bridge for the injected quick-ask Spotlight bar.
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || sender.tab?.id == null || typeof message?.quickAsk !== 'string') {
+    return false;
+  }
+  const tabId = sender.tab.id;
+  const windowId = sender.tab.windowId;
+  (async () => {
+    try {
+      await ensureReaderPage();
+      if (message.quickAsk === 'quick-ask-submit') {
+        const context = await collectTabContext(tabId, windowId);
+        return await request(Target.READER, 'quick-ask-answer', {
+          context,
+          question: String(message.question || '').slice(0, 4000),
+        });
+      }
+      if (message.quickAsk === 'quick-ask-voice-start') {
+        const res = await request(Target.READER, 'quick-ask-voice-start');
+        if (res?.needsPermission) await chrome.tabs.create({ url: 'microphone.html' });
+        return res;
+      }
+      if (message.quickAsk === 'quick-ask-voice-stop') {
+        const context = await collectTabContext(tabId, windowId);
+        return await request(Target.READER, 'quick-ask-voice-stop', { context });
+      }
+      if (message.quickAsk === 'quick-ask-voice-cancel') {
+        await request(Target.READER, 'quick-ask-voice-cancel');
+        return { ok: true };
+      }
+      if (message.quickAsk === 'quick-ask-stop-audio') {
+        await request(Target.READER, 'stop-answer');
+        return { ok: true };
+      }
+      return { ok: false, error: 'Comandă necunoscută.' };
+    } catch (error) {
+      console.warn('Quick-ask failed:', error);
+      return { ok: false, error: 'Nu am putut obține răspunsul. Verifică serverul local.' };
+    }
+  })().then(respond);
+  return true;
 });

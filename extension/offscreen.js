@@ -1,6 +1,8 @@
-import { prepareText, speakText } from './backend-client.js';
+import { withoutMarkdown } from './answer-text.js';
+import { askQuestion, prepareText, speakText, transcribeAudio } from './backend-client.js';
 import { cropImage, cropImages } from './image-cropper.js';
 import { messages } from './messages.js';
+import { beep, isMicrophoneAllowed, openMicrophone, startRecording } from './microphone.js';
 import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { Target, handleRequests, request } from './protocol.js';
@@ -140,6 +142,37 @@ onOtherPageSpeaking(() => {
   session.interrupt();
 });
 
+const MAX_QA_CONTEXT = 12_000;
+let quickRecording = null;
+
+const expandText = async (text) => {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return '';
+  try {
+    const chunks = await prepareText(trimmed, { filterBadWords: true });
+    const normalized = chunks.map((c) => c.normalized).filter(Boolean).join(' ');
+    return normalized || trimmed;
+  } catch {
+    return trimmed;
+  }
+};
+
+const runQuickAsk = async (context, question) => {
+  const expandedBody = await expandText((context?.rawBody || '').slice(0, MAX_QA_CONTEXT));
+  const fullText = [context?.header || '', expandedBody].filter(Boolean).join('\n\n').slice(0, MAX_QA_CONTEXT);
+  const reply = await askQuestion(fullText, question);
+  const plain = withoutMarkdown(reply.answer);
+  const answer = await expandText(plain);
+  pagePlayer.pause();
+  session.interrupt();
+  announceSpeaking();
+  answerPlayer.open(
+    { key: 'answer', selection: '', blocks: [{ type: 'text', text: answer }] },
+    { speed: 1, filterBadWords: true, isRaw: false },
+  );
+  return { ok: true, question, answer, model: reply.model, latency_ms: reply.latency_ms };
+};
+
 handleRequests(Target.READER, {
   'read-next': command((tabId) => session.readNext(tabId)),
   'toggle-read-to-end': toggleReading,
@@ -166,5 +199,35 @@ handleRequests(Target.READER, {
     settings = {...settings,filterBadWords};
     pagePlayer.setFilterBadWords(filterBadWords);
     answerPlayer.setFilterBadWords(filterBadWords);
+  },
+  'stop-answer': () => answerPlayer.pause(),
+  'quick-ask-answer': ({ context, question }) => runQuickAsk(context, question),
+  'quick-ask-voice-start': async () => {
+    if (!(await isMicrophoneAllowed())) return { ok: false, needsPermission: true };
+    pagePlayer.pause();
+    answerPlayer.pause();
+    session.interrupt();
+    announceSpeaking();
+    const stream = await openMicrophone();
+    await beep(880);
+    quickRecording = startRecording(stream);
+    return { ok: true };
+  },
+  'quick-ask-voice-stop': async ({ context }) => {
+    if (!quickRecording) return { ok: false, error: 'Nu există o înregistrare activă.' };
+    const rec = quickRecording;
+    quickRecording = null;
+    rec.stop();
+    const audio = await rec.finished;
+    beep(440);
+    const question = await transcribeAudio(audio);
+    if (!question) return { ok: false, error: 'Nu am auzit nicio întrebare. Încearcă din nou.' };
+    return runQuickAsk(context, question);
+  },
+  'quick-ask-voice-cancel': () => {
+    if (quickRecording) {
+      quickRecording.stop();
+      quickRecording = null;
+    }
   },
 });

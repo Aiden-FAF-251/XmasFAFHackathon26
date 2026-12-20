@@ -33,6 +33,12 @@
     "open_in_tab": true
   },
   "commands": {
+    "quick-ask": {
+      "suggested_key": {
+        "default": "Alt+Q"
+      },
+      "description": "Deschide bara rapidă de întrebări (text și voce)"
+    },
     "read-next": {
       "suggested_key": {
         "default": "Alt+Shift+N"
@@ -46,9 +52,6 @@
       "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
     "repeat": {
-      "suggested_key": {
-        "default": "Alt+Shift+R"
-      },
       "description": "Repetă ultima parte"
     },
     "stop": {
