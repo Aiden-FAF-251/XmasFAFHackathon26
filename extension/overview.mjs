@@ -23,7 +23,7 @@ async function post(path,body,seconds) {
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
     });
     if (!res.ok) throw Error('API '+res.status);
-    return await (path==='ask'?res.json():res.blob());
+    return await (path==='ask'||path==='prepare'?res.json():res.blob());
   } finally {
     clearTimeout(timeout);
     clearInterval(clock);
@@ -48,15 +48,24 @@ async function run() {
       image_base64:data.screenshot?'data:image/jpeg;base64,'+data.screenshot:undefined
     },60);
     if(current!==turn) return;
-    const answer=processText(response.answer,{
-      abbr:true,filter:data.mode!=='off',skip:data.mode==='skip'
+    const displayAnswer=processText(response.answer,{
+      abbr:false,filter:data.mode!=='off',skip:data.mode==='skip'
     }).text;
-    if (!answer?.trim()) throw Error('empty');
-    byId('description').textContent=answer;
+    if (!displayAnswer?.trim()) throw Error('empty');
+    byId('description').textContent=displayAnswer;
     if (fullMode) byId('source').textContent='Rezumat din toate fragmentele paginii.';
     state.textContent='Pregătesc vocea locală…';
+    let spokenAnswer=displayAnswer;
     try {
-      voice.src=URL.createObjectURL(await post('speak',{text:answer},20));
+      const prepared=await post('prepare',{text:displayAnswer,filter_bad_words:data.mode!=='off'},15);
+      const normalized=(prepared?.chunks||[]).map(c=>c.normalized).filter(Boolean).join(' ');
+      if (normalized) spokenAnswer=normalized;
+    } catch {
+      spokenAnswer=processText(displayAnswer,{abbr:true,filter:data.mode!=='off',skip:data.mode==='skip'}).text||displayAnswer;
+    }
+    if(current!==turn) return;
+    try {
+      voice.src=URL.createObjectURL(await post('speak',{text:spokenAnswer.slice(0,5000)},20));
       voice.hidden=false;
       state.textContent='Descriere pregătită.';
       try {await voice.play();}
@@ -88,7 +97,7 @@ try {
     const {sampled,...payload}=item;
     data=payload;
     const preview=processText(payload.page_text.slice(0,600),{
-      abbr:true,filter:payload.mode!=='off',skip:payload.mode==='skip'
+      abbr:false,filter:payload.mode!=='off',skip:payload.mode==='skip'
     }).text;
     if (preview.trim()) byId('description').textContent='Fragment din pagină · '+preview;
     byId('source').textContent=(sampled?'Selecție din pagina lungă':'Textul paginii')+
