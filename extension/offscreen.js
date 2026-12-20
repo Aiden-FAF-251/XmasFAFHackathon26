@@ -89,7 +89,12 @@ const pagePlayer = new PagePlayer({
 const answerPlayer = new PagePlayer({
   prepare: prepareText,
   speak: speakText,
-  onChange: ({ status, error }) => {
+  onChange: async ({ status, error }) => {
+    try {
+      await request(Target.POPUP, 'showAnswerState', { active: answerPlayer.isActive });
+    } catch {
+      // The popup is closed, which is the normal case.
+    }
     if (status !== 'error') return;
     console.error('Answer not spoken:', error);
     showNotice(messages.answerNotSpoken);
@@ -157,6 +162,7 @@ handleRequests(Target.READER, {
   'speak-answer': speaking(({ text, options }) => {
     answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, options);
   }, pagePlayer),
+  'stop-answer': () => answerPlayer.pause(),
   'player-pause': () => pagePlayer.pause(),
   'player-speed': ({ speed }) => {
     pagePlayer.setSpeed(speed);
