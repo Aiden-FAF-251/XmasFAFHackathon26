@@ -1,3 +1,5 @@
+import { filterPageItems } from './article-cleaner.js';
+import { extractArticle } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
@@ -18,6 +20,7 @@ const MAX_TEXT_LENGTH = 500_000; // the server accepts no more
 
 let state = { status: 'idle', total: 0 }; // what the player last reported
 let isCompactMode = false;
+let isOpening = false; // guards against rapid double-clicks before offscreen reports 'preparing'
 
 // Collapses the popup down to just the sticky playback header.
 const applyCompactMode = (isCompact) => {
@@ -55,12 +58,20 @@ const tellPlayer = async (type, payload) => {
   }
 };
 
+const isArticleOnlyEnabled = () => Boolean(byId('article-only-toggle')?.checked);
+
 /** @returns {Promise<object | null>} what readPageText returns, with the tab; null if not readable */
 const readPage = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const articleOnly = isArticleOnlyEnabled();
   try {
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPageText });
-    return { ...result, tabId: tab.id, key: `${tab.id} ${withoutFragment(result.url)}` };
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: readPageText,
+      args: [{ articleOnly }],
+    });
+    const mode = articleOnly ? 'article' : 'full';
+    return { ...result, articleOnly, tabId: tab.id, key: `${tab.id} ${withoutFragment(result.url)} ${mode}` };
   } catch (error) {
     console.warn('Page not readable:', error);
     showError('protected-page');
@@ -73,38 +84,55 @@ const playOrPause = async () => {
     await tellPlayer('player-pause');
     return;
   }
-  const page = await readPage();
-  if (!page) return;
-  const isSameText = !page.selection || page.selection === state.selection;
-  if (state.total > 0 && state.pageKey === page.key && isSameText) {
-    await tellPlayer('player-play');
-    return;
+  if (isOpening) return;
+  isOpening = true;
+  try {
+    const page = await readPage();
+    if (!page) return;
+    const isSameText = !page.selection || page.selection === state.selection;
+    if (state.total > 0 && state.pageKey === page.key && isSameText) {
+      await tellPlayer('player-play');
+      return;
+    }
+
+    const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
+    if (blocks.length === 0) {
+      showError('no-text');
+      return;
+    }
+    // Pass items to offscreen PagePlayer so AI filtering keeps running even if the popup closes.
+    await tellPlayer('player-open', {
+      page: {
+        key: page.key,
+        tabId: page.tabId,
+        url: page.url,
+        title: page.title,
+        articleOnly: page.articleOnly,
+        selection: page.selection,
+        items: page.selection ? null : page.items,
+        blocks: blocks.map((block) =>
+          block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
+        ),
+      },
+      options: { ...readOptions(), settings: await loadSettings() },
+    });
+  } finally {
+    isOpening = false;
   }
-  const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
-  if (blocks.length === 0) {
-    showError('no-text');
-    return;
-  }
-  await tellPlayer('player-open', {
-    page: {
-      key: page.key,
-      tabId: page.tabId,
-      title: page.title,
-      selection: page.selection,
-      blocks: blocks.map((block) =>
-        block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
-      ),
-    },
-    options: { ...readOptions(), settings: await loadSettings() },
-  });
 };
 
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
-  const isCut = page.text.length > MAX_QUESTION_CONTEXT;
+  let text = page.text;
+  if (page.articleOnly && !page.selection) {
+    // Use fast heuristics only here so Q&A doesn't run two LLM calls back-to-back.
+    const filtered = await filterPageItems(page, { extract: extractArticle, useAi: false });
+    if (filtered.text) text = filtered.text;
+  }
+  const isCut = text.length > MAX_QUESTION_CONTEXT;
   return {
-    text: page.text.slice(0, MAX_QUESTION_CONTEXT),
+    text: text.slice(0, MAX_QUESTION_CONTEXT),
     note: isCut ? 'doar începutul paginii (12.000 de caractere)' : '',
   };
 };
@@ -127,6 +155,20 @@ handleRequests(Target.POPUP, {
 
 const initialSettings = await loadSettings();
 applyCompactMode(initialSettings.compactMode);
+
+const articleToggle = byId('article-only-toggle');
+if (articleToggle) {
+  articleToggle.checked = initialSettings.articleOnly;
+  articleToggle.addEventListener('change', async ({ target }) => {
+    await saveSettings({ articleOnly: target.checked });
+    // If actively reading, immediately reload with the newly chosen extraction mode.
+    if (isActive(state)) {
+      await tellPlayer('player-pause');
+      state = { ...state, status: 'paused' };
+      await playOrPause();
+    }
+  });
+}
 
 await connectOptions({
   onSpeed: (speed) => tellPlayer('player-speed', { speed }),

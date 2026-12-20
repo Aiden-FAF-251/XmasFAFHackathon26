@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   rate: 1, // for every voice, in the popup and with the shortcuts
   filterBadWords: true,
   compactMode: false, // true collapses the popup to the compact player header
+  articleOnly: true, // skip buttons, sidebars, captions and keep only main article text
 });
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);

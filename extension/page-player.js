@@ -4,6 +4,7 @@ import { errorMessage, messages } from './messages.js';
 import { Player } from './player.js';
 
 const NO_PAGE = { key: '', selection: '', blocks: [] };
+const MAX_TEXT_LENGTH = 500_000; // the server accepts no more per /api/prepare call
 /** A sentence that needs no correction. */
 const toChunk = (text) => ({ original: text, normalized: text, changes: [] });
 const ACTIVE = ['preparing', 'loading', 'playing'];
@@ -18,6 +19,7 @@ export class PagePlayer {
   #player;
   #prepare;
   #describe;
+  #filter;
   #onChange;
   #page = NO_PAGE;
   #descriptions = new Map(); // picture → its description, finished or on its way
@@ -34,11 +36,13 @@ export class PagePlayer {
    * @param {{prepare: (text: string, options: {filterBadWords: boolean}) => Promise<object[]>,
    *   speak: (text: string) => Promise<Blob>, onChange: (state: object) => void,
    *   describe?: (picture: object, page: Page, signal: AbortSignal) => Promise<string>,
+   *   filter?: (page: Page) => Promise<{blocks: object[]}>,
    *   audio?: HTMLAudioElement}} options describe is needed only for pages with pictures
    */
-  constructor({ prepare, speak, describe, onChange, audio }) {
+  constructor({ prepare, speak, describe, filter, onChange, audio }) {
     this.#prepare = prepare;
     this.#describe = describe;
+    this.#filter = filter;
     this.#onChange = () => onChange(this.state);
     this.#player = new Player({ speak, audio, onChange: this.#onChange });
   }
@@ -169,6 +173,17 @@ export class PagePlayer {
     this.#hasFailedPicture = false;
     this.#onChange();
     try {
+      // Run optional AI article filter inside the long-lived offscreen player so closing
+      // the popup or pausing mid-request never strands or duplicates playback.
+      if (this.#filter && this.#page.articleOnly && !this.#page.selection && this.#page.items?.length) {
+        const filtered = await this.#filter(this.#page);
+        if (turn !== this.#turn) return;
+        const cleanBlocks = (filtered?.blocks?.length ? filtered.blocks : this.#page.blocks).map((block) =>
+          block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
+        );
+        // Clear items so toggling bad-words later reuses the filtered blocks without calling LLM again.
+        this.#page = { ...this.#page, blocks: cleanBlocks, items: null };
+      }
       const chunks = (await Promise.all(this.#page.blocks.map((block) => this.#toChunks(block)))).flat();
       if (turn !== this.#turn) return;
       this.#isPreparing = false;

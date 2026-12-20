@@ -1,4 +1,5 @@
-import { prepareText, speakText } from './backend-client.js';
+import { filterPageItems } from './article-cleaner.js';
+import { extractArticle, prepareText, speakText } from './backend-client.js';
 import { cropImage, cropImages } from './image-cropper.js';
 import { messages } from './messages.js';
 import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
@@ -76,6 +77,7 @@ const pagePlayer = new PagePlayer({
   prepare: prepareText,
   speak: speakText,
   describe: describePicture,
+  filter: (page) => filterPageItems(page, { extract: extractArticle, useAi: true }),
   onChange: async (state) => {
     try {
       await request(Target.POPUP, 'showState', state);

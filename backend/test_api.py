@@ -599,6 +599,126 @@ def test_transcribe(client: TestClient) -> None:
     print("[PASS] POST /api/transcribe (suffix, prompt, PyAV in-memory, duration, 501/503/400/413)")
 
 
+def test_extract_article(client: TestClient) -> None:
+    sample_blocks = [
+        {"id": 0, "tag": "h1", "text": "Guvernul aprobă bugetul pentru 2026"},
+        {"id": 1, "tag": "p", "text": "Conform art. 1, Ministerul Finanțelor alocă 500 MDL per elev."},
+        {"id": 2, "tag": "p", "text": "Foto: Ion Popescu / Arhiva redacției"},
+        {"id": 3, "tag": "p", "text": "Distribuie pe Facebook"},
+        {"id": 4, "tag": "p", "text": "Autor: Redacția Știri. Citește mai multe în rubrica Politică."},
+        {"id": 5, "tag": "p", "text": "Abonează-te la canalul nostru de Telegram pentru ultimele știri!"},
+        {"id": 6, "tag": "p", "text": "Trimite cererea la primărie în termen de 10 zile."},
+        {"id": 7, "tag": "p", "text": "Credit: dobânda anuală efectivă este de 8%."},
+    ]
+
+    # 1) Offline LLM fallback: drops captions/buttons/promos, NEVER drops real sentences ("Trimite...", "Credit:...").
+    def offline_get(*_a, **_kw):
+        raise httpx.ConnectError("not running")
+
+    with _patch_qa_http(offline_get):
+        resp = client.post(
+            "/api/extract",
+            json={"title": "Buget 2026", "url": "https://stiri.test/1", "blocks": sample_blocks},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["used_ai"] is False
+        assert body["keep_ids"] == [0, 1, 4, 6, 7], body
+        assert set(body["dropped_ids"]) == {2, 3, 5}, body
+
+    # 2) Local Gemma 4 running: handles <think>{...}</think> + markdown fences around keep_ids JSON.
+    def fake_get(url: str, **_kwargs):
+        if "1234/v1/models" in url:
+            mock = MagicMock()
+            mock.raise_for_status.return_value = None
+            mock.json.return_value = {"data": [{"id": "google/gemma-4-e4b"}]}
+            return mock
+        raise httpx.ConnectError("not running")
+
+    def fake_ai_post(_url: str, json: dict | None = None, **_kwargs):
+        mock = MagicMock()
+        mock.status_code = 200
+        mock.raise_for_status.return_value = None
+        mock.json.return_value = {
+            "model": "google/gemma-4-e4b",
+            "choices": [
+                {
+                    "message": {
+                        "content": '<think>Verific {bloc 4}: e zgomot editorial.</think>\n```json\n{"keep_ids": [0, 1, 6, 7]}\n```'
+                    }
+                }
+            ],
+        }
+        return mock
+
+    with _patch_qa_http(fake_get, fake_ai_post):
+        resp_ai = client.post(
+            "/api/extract",
+            json={"title": "Buget 2026", "url": "https://stiri.test/1", "blocks": sample_blocks},
+        )
+        assert resp_ai.status_code == 200, resp_ai.text
+        ai_body = resp_ai.json()
+        assert ai_body["used_ai"] is True
+        assert ai_body["model"] == "google/gemma-4-e4b"
+        assert ai_body["keep_ids"] == [0, 1, 6, 7], ai_body
+        assert set(ai_body["dropped_ids"]) == {2, 3, 4, 5}, ai_body
+
+    # 3) Safety guardrail: if the LLM returns empty keep_ids, fall back to heuristic IDs.
+    def fake_empty_keep_post(_url: str, json: dict | None = None, **_kwargs):
+        mock = MagicMock()
+        mock.status_code = 200
+        mock.raise_for_status.return_value = None
+        mock.json.return_value = {
+            "model": "google/gemma-4-e4b",
+            "choices": [{"message": {"content": '{"keep_ids": []}'}}],
+        }
+        return mock
+
+    with _patch_qa_http(fake_get, fake_empty_keep_post):
+        resp_safe = client.post(
+            "/api/extract",
+            json={"title": "Buget 2026", "blocks": sample_blocks},
+        )
+        assert resp_safe.status_code == 200
+        safe_body = resp_safe.json()
+        assert safe_body["used_ai"] is False
+        assert safe_body["keep_ids"] == [0, 1, 4, 6, 7]
+
+    # 4) Aggressive-drop guardrail: if LLM drops >88% of a multi-paragraph article, fall back safely.
+    long_article = [
+        {"id": 0, "tag": "h1", "text": "Titlu scurt"},
+        *[
+            {
+                "id": i,
+                "tag": "p",
+                "text": f"Paragraful numărul {i} conține informații detaliate despre proiectul de lege adoptat de Parlamentul Republicii Moldova.",
+            }
+            for i in range(1, 8)
+        ],
+    ]
+
+    def fake_wipeout_post(_url: str, json: dict | None = None, **_kwargs):
+        mock = MagicMock()
+        mock.status_code = 200
+        mock.raise_for_status.return_value = None
+        mock.json.return_value = {
+            "model": "google/gemma-4-e4b",
+            "choices": [{"message": {"content": '{"keep_ids": [0]}'}}],
+        }
+        return mock
+
+    with _patch_qa_http(fake_get, fake_wipeout_post):
+        resp_wipe = client.post("/api/extract", json={"title": "Lege", "blocks": long_article})
+        assert resp_wipe.status_code == 200
+        wipe_body = resp_wipe.json()
+        assert wipe_body["used_ai"] is False
+        assert wipe_body["keep_ids"] == list(range(8))
+
+    # 5) Empty blocks must be rejected with 400.
+    assert client.post("/api/extract", json={"blocks": []}).status_code == 400
+    print("[PASS] POST /api/extract (no false positives, <think> JSON, empty & wipeout guardrails, 400)")
+
+
 def main() -> None:
     with TestClient(app) as client:
         test_health_cors_and_body_limit(client)
@@ -611,6 +731,7 @@ def main() -> None:
         test_ask_lmstudio_vision_and_security(client)
         test_prewarm_ollama(client)
         test_transcribe(client)
+        test_extract_article(client)
     print("\nAll backend smoke & regression tests passed!")
 
 

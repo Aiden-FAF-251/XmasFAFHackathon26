@@ -3,6 +3,7 @@ import { withoutFragment } from './page-address.js';
 import { preparePage } from './page-scroller.js';
 import { readVisibleBlocks } from './page-text.js';
 import { hidePicture, measurePicture, showPicture } from './picture-finder.js';
+import { DEFAULT_SETTINGS } from './settings.js';
 
 const CAPTURE_RETRY_MS = 600; // browsers allow about two captures a second
 
@@ -46,9 +47,20 @@ export const captureNext = async ({ pageId, tabId }) => {
   }
 };
 
+const readArticleOnlySetting = async () => {
+  try {
+    if (!chrome.storage?.local) return DEFAULT_SETTINGS.articleOnly;
+    const { articleOnly } = await chrome.storage.local.get({ articleOnly: DEFAULT_SETTINGS.articleOnly });
+    return Boolean(articleOnly);
+  } catch {
+    return DEFAULT_SETTINGS.articleOnly;
+  }
+};
+
 const capture = async (tabId, { documentId, result }, isFirst) => {
   const { url, title, isAtEnd, isDrawn, bottom, viewportWidth } = result;
-  const reading = await runInPage(tabId, readVisibleBlocks, { isFirst, isAtEnd, bottom });
+  const articleOnly = await readArticleOnlySetting();
+  const reading = await runInPage(tabId, readVisibleBlocks, { isFirst, isAtEnd, bottom, articleOnly });
   if (reading.documentId !== documentId) throw new ReaderError(ErrorCode.PAGE_CHANGED);
   const blocks = reading.result;
   if (!blocks) throw new ReaderError(ErrorCode.UNEXPECTED, 'page text could not be read');

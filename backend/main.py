@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from backend.article_filter import filter_article_blocks
 from backend.nlp_bridge import get_nlp_status, prepare_chunks, warmup_nlp
 from backend.qa_engine import qa_engine
 from backend.stt_engine import stt_engine
@@ -194,6 +195,30 @@ class AskRequest(BaseModel):
     )
 
 
+class ExtractBlock(BaseModel):
+    """One candidate text block extracted from a web page."""
+
+    id: int = Field(..., ge=0, description="Stable block identifier from content.js.")
+    tag: str = Field(default="p", max_length=24, description="HTML tag name (h1, p, li, etc.).")
+    text: str = Field(..., max_length=50_000, description="Verbatim text of this block.")
+
+
+class ExtractRequest(BaseModel):
+    """Input payload for POST /api/extract (smart main-article block selection)."""
+
+    title: str = Field(default="", max_length=500, description="Document title.")
+    url: str = Field(default="", max_length=2_000, description="Page URL.")
+    blocks: list[ExtractBlock] = Field(
+        ...,
+        max_length=1_000,
+        description="Candidate text blocks extracted from the page DOM.",
+    )
+    use_ai: bool = Field(
+        default=True,
+        description="Use local Gemma 4 when running; falls back to fast heuristics if offline.",
+    )
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
     """Quick readiness check for the extension and startup scripts."""
@@ -220,6 +245,22 @@ def prepare_text(payload: PrepareRequest) -> dict[str, Any]:
         filter_bad_words=payload.filter_bad_words,
     )
     return {"chunks": chunks}
+
+
+@app.post("/api/extract")
+async def extract_article(payload: ExtractRequest) -> dict[str, Any]:
+    """Select which page blocks belong to the main article (heuristics + local Gemma 4)."""
+    if not payload.blocks:
+        raise HTTPException(status_code=400, detail="Field 'blocks' must not be empty.")
+
+    block_dicts = [block.model_dump() for block in payload.blocks]
+    return await run_in_threadpool(
+        filter_article_blocks,
+        blocks=block_dicts,
+        title=payload.title,
+        url=payload.url,
+        use_ai=payload.use_ai,
+    )
 
 
 @app.post("/api/speak")

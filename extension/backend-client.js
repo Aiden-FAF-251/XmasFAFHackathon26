@@ -2,6 +2,7 @@
 export const BACKEND_URL = 'http://127.0.0.1:8000';
 
 const HEALTH_TIMEOUT_MS = 5_000;
+const EXTRACT_TIMEOUT_MS = 15_000; // fast heuristic + optional local Gemma 4 block selection
 const PREPARE_TIMEOUT_MS = 60_000; // a whole law is long
 const SPEAK_TIMEOUT_MS = 30_000;
 const TRANSCRIBE_TIMEOUT_MS = 60_000; // the first question also loads the speech model
@@ -54,6 +55,10 @@ const readJson = (response) => response.json();
 
 /** @returns {Promise<object>} which parts of the server are ready */
 export const checkHealth = () => send('/api/health', {}, HEALTH_TIMEOUT_MS, readJson);
+
+/** @returns {Promise<{keep_ids: number[], dropped_ids: number[], used_ai: boolean, model: string | null, latency_ms: number}>} */
+export const extractArticle = ({ title = '', url = '', blocks = [], useAi = true }) =>
+  post('/api/extract', { title, url, blocks, use_ai: useAi }, EXTRACT_TIMEOUT_MS, readJson);
 
 /** @returns {Promise<Array<{id: number, original: string, normalized: string, changes: object[]}>>} */
 export const prepareText = async (text, { filterBadWords = true } = {}) => {

@@ -422,6 +422,12 @@ button:disabled {
   gap: 0.6rem;
 }
 
+.options-subrow {
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
 .field-row {
   display: flex;
   align-items: center;
@@ -454,6 +460,7 @@ button:disabled {
 
 .toggle input {
   margin: 0;
+  accent-color: var(--accent);
 }
 
 textarea {
