@@ -1,5 +1,5 @@
 """Run with Playwright and a local backend. The tab and storage APIs are simulated."""
-import os
+import os, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]
@@ -36,9 +36,13 @@ with sync_playwright() as pw:
       runtime:{onMessage:{addListener:()=>{}},sendMessage:async()=>({value:null})},
       tabs:{query:async()=>[{id:1}]},scripting:{executeScript:async()=>[{result:''}]}
     })""")
-    p.goto(base+'popup.html')
-    p.locator('nav a').first.click()
-    p.wait_for_url('**/reader.html')
+    popup=json.loads((ext/'manifest.json').read_text(encoding='utf8'))['action']['default_popup']
+    p.goto(base+popup)
+    assert p.locator('h1').inner_text()=='Cititor RO'
+    assert p.locator('#btn-play').is_visible()
+    assert p.is_checked('#bad-words-toggle')
+    p.uncheck('#bad-words-toggle')
+    p.check('#bad-words-toggle')
     assert p.locator('#question-file').count()==1
     if os.getenv('ROST_TEST_STT'):
         wav=p.request.post(base.replace(':8000/',':'+port+'/')+'api/speak',data={'text':'La ce oră se deschide biblioteca din Orhei?'}).body()
@@ -47,6 +51,8 @@ with sync_playwright() as pw:
         print('Transcription',p.input_value('#qa-question'))
     p.locator('a[href="popup.html"]').click()
     p.wait_for_url('**/popup.html')
+    p.locator('nav a').first.click()
+    p.wait_for_url('**/'+popup)
     p.goto(base+'pdf_reader.html')
     p.locator('#pdf-file').set_input_files({'name':'sample.pdf','mimeType':'application/pdf','buffer':pdf})
     p.wait_for_function("document.querySelector('#page-info').textContent.includes('1 din 1')",timeout=12000)

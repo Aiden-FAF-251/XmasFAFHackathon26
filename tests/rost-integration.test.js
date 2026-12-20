@@ -34,12 +34,23 @@ test('last section reaches the final answer and screenshot is not needed per chu
   assert.equal(parts.length,3);
   assert.ok(result.includes('FINAL'));
 });
-test('reader and PDF use the same global filter, with a per-site pause',async()=>{
-  const {loadSettings}=await import('../extension/settings.js');
-  globalThis.chrome={storage:{local:{get:async()=>({always:{filter:true,skip:true},'https://example.org/*':{paused:{filter:true}}})}}};
-  try{
+test('original reader opens directly with its four playback shortcuts',()=>{
+  const html=readFileSync(new URL(manifest.action.default_popup,ext),'utf8');
+  assert.match(html,/id="btn-play"/);
+  assert.match(html,/href="popup.html"/);
+  for (const [name,key] of Object.entries({'read-next':'N','toggle-read-to-end':'A',repeat:'R',stop:'S'}))
+    assert.equal(manifest.commands[name].suggested_key.default,'Alt+Shift+'+key);
+});
+
+test('voice filter works without site access and remembers its own choice',async()=>{
+  const {loadSettings,saveSettings}=await import('../extension/settings.js');
+  const saved={always:{filter:false,skip:true}};
+  globalThis.chrome={storage:{local:{get:async defaults=>({...defaults,...saved}),set:async data=>Object.assign(saved,data)}}};
+  try {
     assert.equal((await loadSettings()).filterBadWords,true);
+    await saveSettings({filterBadWords:false});
+    saved.always.filter=true;
+    assert.equal((await loadSettings()).filterBadWords,false);
     assert.equal((await loadSettings()).filterSkip,true);
-    assert.equal((await loadSettings({url:'https://example.org/x'})).filterBadWords,false);
   } finally {delete globalThis.chrome;}
 });

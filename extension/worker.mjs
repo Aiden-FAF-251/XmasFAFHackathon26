@@ -59,7 +59,7 @@ if (chrome.commands?.onCommand) {
       await command(name,tab);
       if (chrome.action && tab?.id) {
         await chrome.action.setBadgeText({tabId:tab.id,text:''});
-        await chrome.action.setTitle({tabId:tab.id,title:'Rost • Cititor în română'});
+        await chrome.action.setTitle({tabId:tab.id,title:'Deschide Cititor RO'});
       }
     }
     catch (err) {

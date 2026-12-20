@@ -51,7 +51,7 @@ const sendCommand = async (command, tab) => {
     await ensureReaderPage();
     await request(Target.READER, command, {
       tabId: pageTab?.id ?? null,
-      settings: await loadSettings(pageTab),
+      settings: await loadSettings(),
     });
   } catch (error) {
     console.error(`Command ${command} failed:`, error);

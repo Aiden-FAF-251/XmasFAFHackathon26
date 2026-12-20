@@ -1,9 +1,9 @@
-# Rost · Cititor RO 0.6.1
+# Cititor RO 0.6.2
 
-Load the unpacked **extension** directory once in Edge or Chrome. Open Rost for live
-replacements and page descriptions. Select **Citește cu voce și întreabă** for the
-sentence player, questions and optional local transcription of an audio file.
-**Deschide PDF** opens the local PDF.js reader.
+Load the unpacked **extension** directory in Edge or Chrome. Open Cititor RO and press
+**Citește** to read the selection or page. **Filtru cuvinte interzise** controls speech
+in the player and PDF reader. **Abrevieri, filtru pe pagină și descriere** opens live
+page tools, automatic replacements and the screenshot description button.
 
 The Windows offline distribution includes Python, llama.cpp, Gemma 4 E4B with vision,
 Piper Mihai and Whisper Small. Run START.cmd from the extracted directory. Use START-CPU.cmd
@@ -57,13 +57,13 @@ On a Mac keyboard, Alt is the Option key.
 
 | Keys | Action |
 |---|---|
-| Alt+Shift+Z | Toggle live abbreviation expansion |
-| Alt+Shift+X | Toggle the live language filter |
-| Alt+Shift+C | Describe the page with Gemma and Piper |
-| Assign read-next in the browser | Read this part of the page; press again for the next part |
+| Assign abbr in the browser | Toggle live abbreviation expansion |
+| Assign filter in the browser | Toggle the live language filter |
+| Assign describe in the browser | Describe the page with Gemma and Piper |
+| Alt+Shift+N | Read this part of the page; press again for the next part |
 | Alt+Shift+A | Read to the end; press again to pause or resume. Also pauses and resumes the popup's reading |
-| Assign repeat in the browser | Repeat the last part |
-| Assign stop in the browser | Stop |
+| Alt+Shift+R | Repeat the last part |
+| Alt+Shift+S | Stop |
 
 You can change them under Keyboard shortcuts on the browser's extensions page.
 

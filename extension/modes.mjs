@@ -64,6 +64,7 @@ export function processText(raw,mode) {
 
 export function siteFor(url) {
   const u=new URL(url);
+  if (u.protocol==='file:') return 'file:///*';
   if (!['http:','https:'].includes(u.protocol)) throw Error('Deschide o pagină web obișnuită.');
   return u.protocol+'//'+u.hostname+'/*';
 }
@@ -119,10 +120,14 @@ export async function applyAlways(always) {
 }
 
 export async function applyMode(site,mode,tabId,always={}) {
+  const isFile=site==='file:///*';
   const id='rost-'+Array.from(new TextEncoder().encode(site),n=>n.toString(16).padStart(2,'0')).join('');
   const globalOn=always.abbr || always.filter;
   const on=mode.abbr || mode.filter || mode.ctrl;
-  if (on && !globalOn && !await chrome.permissions.request({origins:[site]})) {
+  if (on && isFile) {
+    const allowed=await chrome.extension.isAllowedFileSchemeAccess?.();
+    if (allowed===false) throw Error('Activează „Permite accesul la URL-urile de fișiere” în edge://extensions → Rost → Detalii.');
+  } else if (on && !globalOn && !await chrome.permissions.request({origins:[site]})) {
     throw Error('Permisiune refuzată. Folosește butonul din Rost.');
   }
   const registered=(await chrome.scripting.getRegisteredContentScripts({ids:[id]})).length;
@@ -132,6 +137,6 @@ export async function applyMode(site,mode,tabId,always={}) {
   if (on) await injectOpen([site],tabId);
   else if (registered) {
     await chrome.scripting.unregisterContentScripts({ids:[id]});
-    if (!globalOn && !['http://127.0.0.1/*','http://localhost/*'].includes(site)) await chrome.permissions.remove({origins:[site]});
+    if (!isFile && !globalOn && !['http://127.0.0.1/*','http://localhost/*'].includes(site)) await chrome.permissions.remove({origins:[site]});
   }
 }

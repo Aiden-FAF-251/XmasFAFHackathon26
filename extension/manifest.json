@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Rost · Cititor RO",
-  "version": "0.6.1",
+  "name": "Cititor RO",
+  "version": "0.6.2",
   "description": "Citește pagini și PDF-uri în română, extinde abrevieri, filtrează limbajul vulgar și descrie imagini local.",
   "minimum_chrome_version": "126",
   "icons": {
@@ -25,8 +25,8 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Rost · Cititor RO",
-    "default_popup": "popup.html"
+    "default_title": "Deschide Cititor RO",
+    "default_popup": "reader.html"
   },
   "options_ui": {
     "page": "options.html",
@@ -34,6 +34,9 @@
   },
   "commands": {
     "read-next": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
       "description": "Citește această parte a paginii sau partea următoare"
     },
     "toggle-read-to-end": {
@@ -43,27 +46,24 @@
       "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
     "repeat": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
       "description": "Repetă ultima parte"
     },
     "stop": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
       "description": "Oprește citirea"
     },
     "abbr": {
-      "suggested_key": {
-        "default": "Alt+Shift+Z"
-      },
       "description": "Comută extinderea abrevierilor"
     },
     "filter": {
-      "suggested_key": {
-        "default": "Alt+Shift+X"
-      },
       "description": "Comută filtrul de limbaj"
     },
     "describe": {
-      "suggested_key": {
-        "default": "Alt+Shift+C"
-      },
       "description": "Descrie pagina și imaginea"
     }
   },

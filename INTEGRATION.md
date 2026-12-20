@@ -1,4 +1,4 @@
-# Rost 0.6.1 integration
+# Cititor RO 0.6.2 integration
 
 Based on dev c64f8b9 and feat/extension-player d72b13c. The player already includes
 the screenshot reader, frontend and NLP bridge. The separate STT patch and local
@@ -31,7 +31,7 @@ For a different local inference server set LLM_BASE_URL and LLM_MODEL before lau
 the API, and set its URL and model in the extension options too.
 
 Load extension/ in developer mode. Page text changes happen in the content script.
-Uncertain abbreviations use the configured local model. The page and reader share site settings. The PDF filter uses the global toggle. Long documents are summarized in sections. Page descriptions use /api/ask with question and image_base64.
+Uncertain abbreviations use the configured local model. The reader and PDF player share a saved speech filter, enabled by default. Live changes to website text have separate site and global controls. Long documents are summarized in sections. Page descriptions use /api/ask with question and image_base64.
 The older Rost overview payload remains accepted. Microphone questions use /api/transcribe and submit automatically. Audio files allow reviewing the transcript before submission. To serve the test pages run
 
     python -m http.server 8765 --bind 127.0.0.1 --directory demo

@@ -121,7 +121,7 @@ async function setupLive(tab) {
   el('live-panel').hidden=false;
   const hint=el('live-hint');
   hint.textContent='Disponibil pe pagini web obișnuite. Poți lipi textul mai jos.';
-  if (tab?.id && /^https?:/.test(tab.url||'')) el('describe').disabled=false;
+  if (tab?.id && /^(https?|file):/.test(tab.url||'')) el('describe').disabled=false;
   el('describe').onclick=async()=>{
     el('describe').disabled=true;
     hint.textContent='Pregătesc descrierea…';
@@ -161,7 +161,12 @@ async function setupLive(tab) {
   try {
     const [{result}]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>location.href});
     site=siteFor(result);
-  } catch {return;}
+  } catch {
+    if ((tab?.url||'').startsWith('file:')) {
+      hint.textContent='Pentru fișiere locale, activează „Permite accesul la URL-urile de fișiere” în edge://extensions → Rost → Detalii.';
+    }
+    return;
+  }
   el('describe').disabled=false;
   try {
     for (const cmd of await chrome.commands.getAll()) keys[cmd.name]=cmd.shortcut||'—';
@@ -176,7 +181,8 @@ async function setupLive(tab) {
       el('key-'+key).textContent=mode.ctrl?'Ctrl+'+letter:keys[key]||'—';
     }
     const active=[mode.abbr?'abrevieri':'',mode.filter?'filtru':''].filter(Boolean);
-    hint.textContent=new URL(site).hostname+' · '+(active.join(' + ')||'Moduri oprite')+'. Descriere rapidă cu text și captură. Poți cere și analiza tuturor fragmentelor.';
+    const hostLabel=site==='file:///*'?'Fișier local':new URL(site).hostname;
+    hint.textContent=hostLabel+' · '+(active.join(' + ')||'Moduri oprite')+'. Descriere rapidă cu text și captură. Poți cere și analiza tuturor fragmentelor.';
   }
   value=(await chrome.storage.local.get(site))[site];
   reflect();

@@ -76,7 +76,7 @@ const playOrPause = async () => {
         block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
       ),
     },
-    options: { ...readOptions(), settings: await loadSettings({url:page.url}) },
+    options: { ...readOptions(), settings: await loadSettings() },
   });
 };
 
@@ -119,7 +119,7 @@ handleRequests(Target.POPUP, { showState });
 
 await connectOptions({
   onSpeed: (speed) => tellPlayer('player-speed', { speed }),
-  onFilter: () => {}, // the offscreen player listens to storage changes directly
+  onFilter: (filterBadWords) => tellPlayer('player-filter', { filterBadWords }),
 });
 showState(await tellPlayer('player-state'));
 await showIfServerIsOff();
