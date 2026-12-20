@@ -116,6 +116,13 @@ chrome.commands.onCommand.addListener((name, tab) => {
     });
     return;
   }
+  if (name === 'quick-read') {
+    openQuickRead(tab).catch((error) => {
+      console.error('Command quick-read failed:', error);
+      showNotice({ message: errorMessage(errorCodeOf(error)) });
+    });
+    return;
+  }
   if (NEEDS_TAB.has(name) || name === 'repeat' || name === 'stop') return sendCommand(name, tab);
 });
 

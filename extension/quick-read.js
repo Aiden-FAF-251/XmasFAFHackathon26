@@ -289,5 +289,6 @@
   });
   };
 
-  window.addEventListener('cititor-ro-toggle-quick-read', toggleQuickRead);
+  // Open/toggle immediately when injected on demand via Alt+W (chrome.commands / executeScript).
+  toggleQuickRead();
 })();

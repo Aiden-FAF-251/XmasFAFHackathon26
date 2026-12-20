@@ -38,9 +38,10 @@ test('original reader opens directly with its four playback shortcuts',()=>{
   const html=readFileSync(new URL(manifest.action.default_popup,ext),'utf8');
   assert.match(html,/id="btn-play"/);
   assert.match(html,/href="popup.html"/);
-  for (const [name,key] of Object.entries({'quick-ask':'Alt+Q','read-next':'Alt+Shift+N','toggle-read-to-end':'Alt+Shift+A',stop:'Alt+Shift+S'}))
+  for (const [name,key] of Object.entries({'quick-ask':'Alt+Q','quick-read':'Alt+W','read-next':'Alt+Shift+N',stop:'Alt+Shift+S'}))
     assert.equal(manifest.commands[name].suggested_key.default,key);
   assert.ok(manifest.commands.repeat);
+  assert.ok(manifest.commands['toggle-read-to-end']);
 });
 
 test('voice filter works without site access and remembers its own choice',async()=>{

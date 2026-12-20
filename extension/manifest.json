@@ -27,7 +27,7 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*", "file:///*"],
-      "js": ["shortcut-listener.js", "quick-read.js"],
+      "js": ["shortcut-listener.js"],
       "run_at": "document_start"
     }
   ],
@@ -46,6 +46,12 @@
       },
       "description": "Deschide bara rapidă de întrebări (text și voce)"
     },
+    "quick-read": {
+      "suggested_key": {
+        "default": "Alt+W"
+      },
+      "description": "Deschide bara rapidă de citire pe pagină"
+    },
     "read-next": {
       "suggested_key": {
         "default": "Alt+Shift+N"
@@ -53,9 +59,6 @@
       "description": "Citește această parte a paginii sau partea următoare"
     },
     "toggle-read-to-end": {
-      "suggested_key": {
-        "default": "Alt+Shift+A"
-      },
       "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
     "repeat": {
