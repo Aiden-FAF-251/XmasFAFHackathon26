@@ -48,3 +48,9 @@ export class SentenceSplitter {
     return sentence;
   }
 }
+
+/** @returns {string[]} the sentences of a complete text */
+export const splitSentences = (text) => {
+  const splitter = new SentenceSplitter();
+  return [...splitter.push(text), ...splitter.flush()];
+};

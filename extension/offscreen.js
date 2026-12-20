@@ -1,3 +1,4 @@
+import { AnswerPlayer } from './answer-player.js';
 import { prepareText, speakText } from './backend-client.js';
 import { cropImage, cropImages } from './image-cropper.js';
 import { messages } from './messages.js';
@@ -86,11 +87,10 @@ const pagePlayer = new PagePlayer({
 });
 
 /** Reads answers to questions, so that the place on the page is not lost. */
-const answerPlayer = new PagePlayer({
+const answerPlayer = new AnswerPlayer({
   prepare: prepareText,
   speak: speakText,
-  onChange: ({ status, error }) => {
-    if (status !== 'error') return;
+  onSilent: (error) => {
     console.error('Answer not spoken:', error);
     showNotice(messages.answerNotSpoken);
   },
@@ -155,7 +155,7 @@ handleRequests(Target.READER, {
   'player-previous': speaking(() => pagePlayer.previous()),
   'player-raw': speaking(({ isRaw }) => pagePlayer.setRaw(isRaw)),
   'speak-answer': speaking(({ text, options }) => {
-    answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, options);
+    answerPlayer.say(text, options);
   }, pagePlayer),
   'player-pause': () => pagePlayer.pause(),
   'player-speed': ({ speed }) => {

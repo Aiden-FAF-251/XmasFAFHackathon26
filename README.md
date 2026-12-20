@@ -20,7 +20,9 @@ Before each picture it says "Aici este o imagine.", then reads the text in the p
 
 ## Questions
 
-Under "Întreabă despre pagină" you can type a question about the page or the PDF, or ask it aloud with "Întreabă cu vocea". Speak after the beep, then press the button again. Reading pauses meanwhile. The local model answers from the text of the page, and Mihai reads the answer aloud. After a spoken question he first repeats what he understood. Alt+Shift+S stops him, and "Citește" goes on reading the page from where it was.
+Under "Întreabă despre pagină" you can type a question about the page or the PDF, or ask it aloud with "Întreabă cu vocea". Speak after the beep, then press the button again. Reading pauses meanwhile. The local model answers from the text of the page, and Mihai reads the answer aloud. After a spoken question he first repeats what he understood. Alt+Shift+S stops him, and "Citește" goes on reading the page from where it was. "Ascultă din nou răspunsul" repeats the answer.
+
+Errors, long waits and unheard questions are spoken too. If the local server is off, the computer's own Romanian voice says so.
 
 The first time, a page opens that asks for the microphone. The recording stays on this computer, is never saved, and ends by itself after a minute.
 

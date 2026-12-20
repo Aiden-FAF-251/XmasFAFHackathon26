@@ -1,5 +1,5 @@
 import { Player } from './player.js';
-import { SentenceSplitter } from './sentence-splitter.js';
+import { splitSentences } from './sentence-splitter.js';
 
 /**
  * Everything is read as Romanian, except text that is mostly in Cyrillic letters, which our voice
@@ -9,11 +9,6 @@ const languageOf = (text) => {
   const cyrillic = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
   const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
   return cyrillic > latin ? 'ru' : 'ro';
-};
-
-const splitSentences = (text) => {
-  const splitter = new SentenceSplitter();
-  return [...splitter.push(text), ...splitter.flush()];
 };
 
 /**

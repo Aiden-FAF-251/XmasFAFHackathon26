@@ -1,4 +1,6 @@
+import { AnswerPlayer } from './answer-player.js';
 import { prepareText, speakText } from './backend-client.js';
+import { messages } from './messages.js';
 import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { openPdf } from './pdf_engine.js';
@@ -8,7 +10,6 @@ import {
   connectOptions,
   isActive,
   readOptions,
-  showError,
   showIfServerIsOff,
   showPlayerState,
   showStatus,
@@ -40,12 +41,10 @@ const player = new PagePlayer({
   },
 });
 
-const answerPlayer = new PagePlayer({
+const answerPlayer = new AnswerPlayer({
   prepare: prepareText,
   speak: speakText,
-  onChange: ({ status, error }) => {
-    if (status === 'error') showError(error);
-  },
+  onSilent: () => showStatus(messages.answerNotSpoken),
 });
 
 const pauseAll = () => {
@@ -57,7 +56,7 @@ const pauseAll = () => {
 const speakAnswer = (text) => {
   pauseAll();
   announceSpeaking();
-  answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, readOptions());
+  answerPlayer.say(text, readOptions());
 };
 
 const showPageNumbers = () => {
