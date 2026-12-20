@@ -169,10 +169,11 @@ const getQuickReadTabId = async () => {
   return null;
 };
 
-const startQuickRead = async (tabId, page) => {
+const startQuickRead = async (tabId) => {
   await setQuickReadTabId(tabId);
-  const text = String(page?.text || '').trim();
-  if (!text) return { error: 'Nu am găsit text de citit pe această pagină.' };
+  const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
+  const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
+  if (!blocks || blocks.length === 0) return { error: 'Nu am găsit text de citit pe această pagină.' };
   const settings = await loadSettings();
   await request(Target.READER, 'player-open', {
     page: {
@@ -180,7 +181,9 @@ const startQuickRead = async (tabId, page) => {
       tabId,
       title: String(page.title || '').slice(0, 200),
       selection: String(page.selection || ''),
-      blocks: [{ type: 'text', text: text.slice(0, 500_000) }],
+      blocks: blocks.map((block) =>
+        block.type === 'text' ? { ...block, text: block.text.slice(0, 500_000) } : block,
+      ),
     },
     options: { speed: settings.rate || 1, filterBadWords: settings.filterBadWords ?? true, settings },
   });
@@ -218,7 +221,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         }
         await ensureReaderPage();
         if (message.quickRead === 'quick-read-start') {
-          return await startQuickRead(tabId, message.page);
+          return await startQuickRead(tabId);
         }
         if (message.quickRead === 'quick-read-sync') {
           await setQuickReadTabId(tabId);
@@ -227,8 +230,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (message.quickRead === 'quick-read-play') {
           await setQuickReadTabId(tabId);
           const current = await request(Target.READER, 'player-state');
-          if ((!current || current.total === 0 || current.status === 'idle') && message.page) {
-            return await startQuickRead(tabId, message.page);
+          if (!current || current.total === 0 || current.status === 'idle') {
+            return await startQuickRead(tabId);
           }
           await request(Target.READER, 'player-play');
           return { ok: true, state: await request(Target.READER, 'player-state') };

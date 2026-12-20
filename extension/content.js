@@ -11,7 +11,8 @@
 export const readPageText = () => {
   const SKIPPED =
     'nav, footer, aside, button, select, textarea, script, style, noscript, template, ' +
-    '[role=navigation], [role=dialog], [aria-hidden=true]';
+    '[role=navigation], [role=dialog], [aria-hidden=true], ' +
+    '#cititor-ro-quick-read-host, #cititor-ro-quick-ask-host';
   // Text inside these cannot be read from the page, so the model looks at them instead.
   const PICTURES = 'img, svg, canvas, video, iframe, embed, object';
   const MIN_PICTURE_WIDTH = 100; // smaller ones are icons
@@ -85,9 +86,7 @@ export const readPageText = () => {
   const findMain = () => {
     const articles = document.querySelectorAll('article');
     const main = document.querySelector('main, [role=main]') ?? (articles.length === 1 ? articles[0] : null);
-    const bodyLen = document.body?.innerText?.trim().length || 0;
-    const mainLen = main?.innerText?.trim().length || 0;
-    return main && mainLen >= MIN_MAIN_LENGTH && mainLen >= bodyLen * 0.45 ? main : document.body;
+    return main && main.innerText.trim().length >= MIN_MAIN_LENGTH ? main : document.body;
   };
 
   const toBlocks = (text) => {

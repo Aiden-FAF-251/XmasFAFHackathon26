@@ -1,33 +1,7 @@
 // Sleek floating Spotlight-style Quick-Read bar toggled on demand via Alt+W.
-// Loaded as a dormant content script (zero DOM until Alt+W is pressed) so it never needs activeTab.
+// Uses the extension's main readPageText() extractor (text + images) via the service worker.
 (() => {
   const HOST_ID = 'cititor-ro-quick-read-host';
-
-  const extractPageForRead = () => {
-    const selection = (window.getSelection()?.toString() || '').replace(/\s+/g, ' ').trim();
-    const bodyClone = document.body?.cloneNode(true);
-    if (bodyClone) {
-      for (const el of bodyClone.querySelectorAll('nav, footer, aside, script, style, noscript, template, [role="navigation"], [aria-hidden="true"], #cititor-ro-quick-read-host, #cititor-ro-quick-ask-host')) {
-        el.remove();
-      }
-    }
-    const cleanBody = (bodyClone?.innerText || document.body?.innerText || '').trim();
-    const mainEl = document.querySelector('main, [role="main"]');
-    const mainRaw = (mainEl?.innerText || '').trim();
-    const raw = mainRaw.length >= 400 && mainRaw.length >= cleanBody.length * 0.5 ? mainRaw : cleanBody;
-    const text = raw
-      .split('\n')
-      .map((line) => line.replace(/\s+/g, ' ').trim())
-      .filter((line) => /[\p{L}\p{N}]/u.test(line))
-      .join('\n\n')
-      .slice(0, 500_000);
-    return {
-      url: location.href,
-      title: (document.title || '').slice(0, 200),
-      selection,
-      text: selection || text,
-    };
-  };
 
   const toggleQuickRead = () => {
     const existing = document.getElementById(HOST_ID);
@@ -256,15 +230,14 @@
       sendAction({ quickRead: 'quick-read-pause' });
       return;
     }
-    const pageData = extractPageForRead();
     if (location.href !== loadedUrl) {
       loadedUrl = location.href;
       sentenceEl.classList.add('muted');
       sentenceEl.textContent = 'Pregătesc citirea paginii…';
-      sendAction({ quickRead: 'quick-read-start', page: pageData });
+      sendAction({ quickRead: 'quick-read-start' });
       return;
     }
-    sendAction({ quickRead: 'quick-read-play', page: pageData });
+    sendAction({ quickRead: 'quick-read-play' });
   };
 
   const onMessage = (message) => {
@@ -322,9 +295,8 @@
   host.addEventListener('cititor-ro-close', cleanup);
   window.addEventListener('keydown', onKeyDown, true);
 
-  // Immediately start reading the current page (or selected text) without needing activeTab.
-  const pageData = extractPageForRead();
-  sendAction({ quickRead: 'quick-read-start', page: pageData });
+  // Immediately start reading the current page (or selected text) via readPageText().
+  sendAction({ quickRead: 'quick-read-start' });
   };
 
   // Open/toggle immediately when injected on demand via Alt+W (chrome.commands / executeScript).
