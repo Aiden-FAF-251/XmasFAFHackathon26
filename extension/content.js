@@ -100,11 +100,15 @@ export const readPageText = () => {
   };
 
   const blocks = document.body ? toBlocks(tidy(collect(findMain()))) : [];
+  const mainText = blocks.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n');
+  const visibleText = document.body ? tidy(document.body.innerText || '') : '';
   return {
     url: location.href,
     title: document.title.slice(0, 200),
     selection: tidy(getSelection().toString()),
-    text: blocks.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n'),
+    text: mainText || visibleText,
+    visibleText,
+    hasPassword: !!document.querySelector('input[type="password"]'),
     blocks,
   };
 };

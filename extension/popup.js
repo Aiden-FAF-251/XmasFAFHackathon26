@@ -102,16 +102,29 @@ const playOrPause = async () => {
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
+  const bodyText =
+    page.text && page.text.length >= 200 ? page.text : page.visibleText || page.text || '';
   const header = [
     page.title ? `Titlul paginii: ${page.title}` : '',
     page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+    page.selection ? `Text selectat de utilizator:\n${page.selection}` : '',
   ]
     .filter(Boolean)
     .join('\n');
-  const fullText = [header, page.text].filter(Boolean).join('\n\n');
+  const fullText = [header, bodyText].filter(Boolean).join('\n\n');
   const isCut = fullText.length > MAX_QUESTION_CONTEXT;
+  let imageBase64 = null;
+  if (!page.hasPassword && chrome.tabs?.captureVisibleTab) {
+    try {
+      const dataUrl = await chrome.tabs.captureVisibleTab({ format: 'jpeg', quality: 60 });
+      if (dataUrl && dataUrl.length <= 4_000_000) imageBase64 = dataUrl;
+    } catch {
+      // Text context alone still works if screenshot capture is unavailable.
+    }
+  }
   return {
     text: fullText.slice(0, MAX_QUESTION_CONTEXT),
+    imageBase64,
     note: isCut ? 'doar începutul paginii (12.000 de caractere)' : '',
   };
 };

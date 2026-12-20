@@ -66,8 +66,11 @@ export const speakText = (text) =>
   post('/api/speak', { text }, SPEAK_TIMEOUT_MS, (response) => response.blob());
 
 /** @returns {Promise<{answer: string, latency_ms: number, model: string}>} */
-export const askQuestion = (pageText, question) =>
-  post('/api/ask', { page_text: pageText, question }, ASK_TIMEOUT_MS, readJson);
+export const askQuestion = (pageText, question, imageBase64 = null) => {
+  const body = { page_text: pageText, question };
+  if (imageBase64) body.image_base64 = imageBase64;
+  return post('/api/ask', body, ASK_TIMEOUT_MS, readJson);
+};
 
 /** @param {Blob} audio a spoken question @returns {Promise<string>} its text, '' if nothing was said */
 export const transcribeAudio = async (audio) => {

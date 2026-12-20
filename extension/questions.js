@@ -91,7 +91,7 @@ const answerQuestion = async (context, question, page) => {
   const pendingBubble = addChatMessage('assistant', 'Caut răspunsul…', true);
   showProgress('');
   try {
-    const reply = await askQuestion(context.text, question);
+    const reply = await askQuestion(context.text, question, context.imageBase64 ?? null);
     const answer = withoutMarkdown(reply.answer);
     showAnswer(pendingBubble, answer, reply, context.note, page);
     return answer;
