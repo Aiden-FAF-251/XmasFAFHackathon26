@@ -2,8 +2,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   serverUrl: 'http://localhost:1234',
   model: '', // empty: pick the first suitable model the server offers
   voiceName: '', // empty: pick a system voice that matches the page language
-  rate: 1,
-  playerSpeed: 1, // of the Romanian voice in the popup
+  rate: 1, // for every voice, in the popup and with the shortcuts
   filterBadWords: true,
 });
 

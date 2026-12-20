@@ -1,9 +1,11 @@
 import { prepareText, speakText } from './backend-client.js';
 import { cropImages } from './image-cropper.js';
+import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { ReadingSession } from './reading-session.js';
 import { DEFAULT_SETTINGS } from './settings.js';
+import { RomanianVoice } from './romanian-voice.js';
 import { Speaker } from './speaker.js';
 import { VisionClient } from './vision-client.js';
 
@@ -28,7 +30,12 @@ const captureWith = (type) => async (payload) => {
 const session = new ReadingSession({
   pages: { captureCurrent: captureWith('captureCurrent'), captureNext: captureWith('captureNext') },
   describer: new VisionClient({ getSettings }),
-  voice: new Speaker({ getSettings }),
+  voice: new RomanianVoice({
+    prepare: prepareText,
+    speak: speakText,
+    browserVoice: new Speaker({ getSettings }),
+    getSettings,
+  }),
   showText: async (text, language) => {
     try {
       await request(Target.TEXT_WINDOW, 'showText', { text, language });
@@ -63,6 +70,7 @@ const command = (run) => (payload) => {
   settings = payload.settings;
   isPausedByShortcut = false;
   pagePlayer.pause(); // two voices must never overlap
+  announceSpeaking();
   run(payload.tabId);
 };
 
@@ -75,6 +83,7 @@ const toggleReading = (payload) => {
     isPausedByShortcut = true;
   } else if (isPausedByShortcut) {
     isPausedByShortcut = false;
+    announceSpeaking();
     pagePlayer.play();
   } else {
     readToEnd(payload);
@@ -85,8 +94,14 @@ const toggleReading = (payload) => {
 const speaking = (run) => (payload) => {
   isPausedByShortcut = false;
   session.interrupt();
+  announceSpeaking();
   run(payload);
 };
+
+onOtherPageSpeaking(() => {
+  pagePlayer.pause();
+  session.interrupt();
+});
 
 handleRequests(Target.READER, {
   'read-next': command((tabId) => session.readNext(tabId)),

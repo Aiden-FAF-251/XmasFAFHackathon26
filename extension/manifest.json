@@ -13,13 +13,13 @@
   "commands": {
     "read-next": {
       "suggested_key": { "default": "Alt+Shift+N" },
-      "description": "Read this part of the page, or the next part"
+      "description": "Citește această parte a paginii sau partea următoare"
     },
     "toggle-read-to-end": {
       "suggested_key": { "default": "Alt+Shift+A" },
-      "description": "Read to the end, pause or resume"
+      "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
-    "repeat": { "suggested_key": { "default": "Alt+Shift+R" }, "description": "Repeat the last part" },
-    "stop": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Stop reading" }
+    "repeat": { "suggested_key": { "default": "Alt+Shift+R" }, "description": "Repetă ultima parte" },
+    "stop": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Oprește citirea" }
   }
 }

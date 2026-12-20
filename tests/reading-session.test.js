@@ -251,3 +251,10 @@ test('interrupt stops reading without saying anything', async () => {
   await session.interrupt();
   assert.equal(log.spoken.length, spoken);
 });
+
+test('gives the voice whole lines, so that it can tell abbreviations from sentence ends', async () => {
+  const text = 'Conform art. 1, mun. Chișinău plătește. Gata.\n_____\nAl doilea rând';
+  const { session, log } = setUp({ blocks: () => [{ type: 'text', text }] });
+  await session.readNext(TAB);
+  assert.deepEqual(log.spoken.slice(1), ['Conform art. 1, mun. Chișinău plătește. Gata.', 'Al doilea rând']);
+});

@@ -1,5 +1,7 @@
 const MAX_SENTENCE_LENGTH = 200; // some browsers cut speech off after about 15 seconds
-const ABBREVIATION = /(?:^|[\s(])(?:\p{L}|Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc|e\.g|i\.e)\.$/u;
+// A short word before a full stop may be an abbreviation, such as "art." or "mun.". Two sentences
+// spoken together do no harm, but one cut after "art." is read wrongly.
+const ABBREVIATION = /(?:^|[\s(])(?:\p{L}\p{Ll}{0,3}|e\.g|i\.e)\.$/u;
 // Latin punctuation needs whitespace after it, so "4.80" is never cut, even across chunks.
 const BOUNDARY = /[.!?…]+["'”’)\]]*(?=\s)|[。！？]+|\n+/gu;
 

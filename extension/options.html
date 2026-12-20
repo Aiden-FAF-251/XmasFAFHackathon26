@@ -1,48 +1,49 @@
 <!doctype html>
-<html lang="en">
+<html lang="ro">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>Settings – Cititor RO</title>
+    <title>Setări – Cititor RO</title>
     <link rel="stylesheet" href="options.css" />
     <script type="module" src="options.js"></script>
   </head>
   <body>
     <main>
-      <h1>Cititor RO settings</h1>
+      <h1>Setări Cititor RO</h1>
       <form id="settings">
-        <label for="server-url">Model server address</label>
+        <label for="server-url">Adresa serverului cu modelul</label>
         <input id="server-url" type="url" required autocomplete="off" aria-describedby="server-url-help" />
         <p id="server-url-help">
-          Must be on this computer. LM Studio uses http://localhost:1234 and Ollama uses
+          Trebuie să fie pe acest calculator. LM Studio folosește http://localhost:1234, iar Ollama
           http://localhost:11434.
         </p>
         <p id="server-status" role="status" aria-atomic="true"></p>
 
-        <label for="model">Model</label>
+        <label for="model">Modelul</label>
         <select id="model" aria-describedby="model-help"></select>
         <p id="model-help">
-          The model must be able to see images. With LM Studio, Automatic finds one. With other servers,
-          choose one here.
+          Modelul trebuie să poată vedea imagini. Cu LM Studio, opțiunea Automat găsește unul. Cu alte
+          servere, alege aici.
         </p>
 
-        <label for="voice">Voice</label>
+        <label for="voice">Vocea browserului</label>
         <select id="voice" aria-describedby="voice-help"></select>
-        <p id="voice-help">Pages in another language use a voice for that language when there is one.</p>
+        <p id="voice-help">Pentru paginile în alte limbi și pentru când serverul local este oprit. Paginile românești
+          folosesc vocea serverului local.</p>
 
-        <label for="rate">Speech rate</label>
+        <label for="rate">Viteza citirii</label>
         <input id="rate" type="number" min="0.5" max="4" step="0.1" required aria-describedby="rate-help" />
-        <p id="rate-help">From 0.5 to 4. Normal is 1.</p>
+        <p id="rate-help">De la 0,5 la 4. Normal este 1. Se aplică și în fereastra extensiei.</p>
 
-        <button type="submit">Save</button>
-        <button type="button" id="test-voice">Test voice</button>
-        <button type="button" id="open-text-window">Show text in a window</button>
+        <button type="submit">Salvează</button>
+        <button type="button" id="test-voice">Testează vocea browserului</button>
+        <button type="button" id="open-text-window">Arată textul într-o fereastră</button>
         <p id="status" role="status" aria-atomic="true"></p>
       </form>
 
-      <h2>Shortcuts</h2>
+      <h2>Scurtături</h2>
       <dl id="shortcuts"></dl>
-      <p>To change them, open your browser's extensions page and choose Keyboard shortcuts.</p>
+      <p>Le poți schimba în pagina de extensii a browserului, la scurtături de la tastatură.</p>
     </main>
   </body>
 </html>

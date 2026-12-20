@@ -35,9 +35,10 @@ const newPart = (capture, number = 1) => ({
   isOutdated: false,
 });
 
+/** Whole lines, because only the voice knows that "art. 1" is not the end of a sentence. */
 const speakText = (text, speak) => {
-  const splitter = new SentenceSplitter();
-  speak([...splitter.push(text), ...splitter.flush()]);
+  const lines = text.split('\n');
+  speak(lines.filter((line) => /[\p{L}\p{N}]/u.test(line))); // drops lines such as "_____"
 };
 
 /** Reads a page aloud part by part. A new command always interrupts the one before it. */
@@ -209,9 +210,9 @@ export class ReadingSession {
       speech.catch(() => {}); // failures are collected below, once the reply has ended
       spoken.push(speech);
     };
-    const speak = (sentences, language = part.language) => {
+    const speak = (texts, language = part.language) => {
       signal.throwIfAborted(); // a reply may end just after the listener pressed stop
-      for (const sentence of sentences) collect(this.#voice.say(sentence, { language }));
+      for (const text of texts) collect(this.#voice.say(text, { language }));
     };
     collect(this.#announce(messages.part(part.number)));
     try {
@@ -238,14 +239,14 @@ export class ReadingSession {
   async #readBlocks(part, speak, signal) {
     part.description = '';
     let modelError = null;
-    if (part.blocks.length === 0) speak([messages.nothingNew], 'en');
+    if (part.blocks.length === 0) speak([messages.nothingNew], 'ro');
     for (const block of part.blocks) {
       signal.throwIfAborted();
       if (block.type === 'text') {
         part.description += `${block.text}\n\n`;
         speakText(block.text, speak);
       } else if (modelError || !block.imageUrl) {
-        speak([messages.imageFailed], 'en'); // no need to wait for the same failure again
+        speak([messages.imageFailed], 'ro'); // no need to wait for the same failure again
         part.description += `${messages.imageFailed}\n\n`;
       } else {
         await this.#showText(part.description.trim(), part.language);
@@ -274,15 +275,15 @@ export class ReadingSession {
       if (signal.aborted || !(error instanceof ReaderError)) throw error;
       console.warn('Image not described:', error);
       speak(splitter.flush());
-      speak([messages.imageFailed, errorMessage(error.code)], 'en');
+      speak([messages.imageFailed, errorMessage(error.code)], 'ro');
       part.description += `${messages.imageFailed}\n\n`;
       return error;
     }
   }
 
-  /** Says one of the reader's own messages, which are in English. */
+  /** Says one of the reader's own messages, which are in Romanian. */
   #announce(message) {
-    return this.#voice.say(message, { language: 'en' });
+    return this.#voice.say(message, { language: 'ro' });
   }
 
   async #report(error) {

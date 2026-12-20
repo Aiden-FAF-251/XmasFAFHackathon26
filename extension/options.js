@@ -40,7 +40,7 @@ const fillSelect = (select, automaticLabel, options, selected) => {
   const missing = selected && !options.some(({ value }) => value === selected);
   const all = [
     { value: '', label: automaticLabel },
-    ...(missing ? [{ value: selected, label: `${selected} (not available now)` }] : []),
+    ...(missing ? [{ value: selected, label: `${selected} (indisponibil acum)` }] : []),
     ...options,
   ];
   select.replaceChildren(...all.map(({ value, label }) => new Option(label, value)));
@@ -53,19 +53,19 @@ const showModels = async (selected) => {
   try {
     models = await visionClient.listModels();
     const isEmpty = models.length === 0;
-    announce(isEmpty ? errorMessage(ErrorCode.NO_VISION_MODEL) : 'Model server found.', serverStatus);
+    announce(isEmpty ? errorMessage(ErrorCode.NO_VISION_MODEL) : 'Serverul cu modelul a fost găsit.', serverStatus);
   } catch (error) {
     announce(errorMessage(errorCodeOf(error)), serverStatus);
   } finally {
     modelSelect.removeAttribute('aria-busy');
   }
-  fillSelect(modelSelect, 'Automatic', models.map((id) => ({ value: id, label: id })), selected);
+  fillSelect(modelSelect, 'Automat', models.map((id) => ({ value: id, label: id })), selected);
 };
 
 const showVoices = (selected) => {
   const voices = onlyLocal(speechSynthesis.getVoices());
   const options = voices.map(({ name, lang }) => ({ value: name, label: `${name}, ${lang}` }));
-  fillSelect(voiceSelect, 'Automatic', options, selected);
+  fillSelect(voiceSelect, 'Automat', options, selected);
 };
 
 const showShortcuts = async () => {
@@ -75,7 +75,7 @@ const showShortcuts = async () => {
       const term = document.createElement('dt');
       const definition = document.createElement('dd');
       term.textContent = description;
-      definition.textContent = shortcut || 'Not set';
+      definition.textContent = shortcut || 'Nesetat';
       return [term, definition];
     }),
   );
@@ -83,7 +83,7 @@ const showShortcuts = async () => {
 
 const checkServerUrl = () => {
   const isLocal = parseLocalServerUrl(serverUrlInput.value) !== null;
-  serverUrlInput.setCustomValidity(isLocal ? '' : 'Enter an http address on this computer, such as http://localhost:1234');
+  serverUrlInput.setCustomValidity(isLocal ? '' : 'Scrie o adresă http de pe acest calculator, de exemplu http://localhost:1234');
   serverUrlInput.setAttribute('aria-invalid', String(!isLocal));
   return isLocal;
 };
@@ -100,13 +100,13 @@ byId('settings').addEventListener('submit', async (event) => {
     return;
   }
   await saveSettings(readForm());
-  announce('Settings saved.');
+  announce('Setările au fost salvate.');
 });
 
 byId('test-voice').addEventListener('click', async () => {
   speaker.clear();
   try {
-    await speaker.say('This is how pages will sound.', { language: voiceSelect.value ? '' : 'en' });
+    await speaker.say('Așa sună vocea browserului.', { language: voiceSelect.value ? '' : 'ro' });
   } catch (error) {
     announce(errorMessage(errorCodeOf(error)));
   }

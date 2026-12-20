@@ -8,14 +8,15 @@ const split = (...chunks) => {
 };
 
 test('joins a sentence split across chunks', () => {
-  assert.deepEqual(split('Fares ri', 'se. Children', ' go free.'), ['Fares rise.', 'Children go free.']);
+  assert.deepEqual(split('Prices dou', 'bled. Children', ' go free.'), ['Prices doubled.', 'Children go free.']);
 });
 
 test('never cuts a price, even between chunks', () => {
   assert.deepEqual(split('It costs 4.', '80 pounds. Done.'), ['It costs 4.80 pounds.', 'Done.']);
 });
 
-test('keeps titles and initials together', () => {
+test('keeps titles, initials and Romanian abbreviations together', () => {
+  assert.deepEqual(split('Conform art. 12 alin. (2), mun. Chișinău plătește. Gata. '), ['Conform art. 12 alin. (2), mun. Chișinău plătește.', 'Gata.']);
   assert.deepEqual(split('Dr. J. Reed wrote it. '), ['Dr. J. Reed wrote it.']);
 });
 
@@ -35,7 +36,7 @@ test('breaks up very long text at a space and loses nothing', () => {
 });
 
 test('breaks up a long sentence even when its full stop has arrived', () => {
-  const sentences = split(`${'word '.repeat(100)}end. Next.`);
+  const sentences = split(`${'word '.repeat(100)}ending. Next.`);
   assert.ok(sentences.every(({ length }) => length <= 200));
   assert.equal(sentences.at(-1), 'Next.');
 });

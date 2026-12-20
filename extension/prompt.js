@@ -29,9 +29,7 @@ export const buildPrompt = ({ language = '', pageTitle = '', label = '' }) => {
     sections.push(hints.join('\n'));
   }
   sections.push(
-    language
-      ? `Describe the picture in the language with code "${language}".`
-      : 'Describe the picture in the main language of its text, or in English if it has none.',
+    `Describe the picture in the language with code "${language || 'ro'}".`, // the voice assumes Romanian too
   );
   return sections.join('\n\n');
 };
