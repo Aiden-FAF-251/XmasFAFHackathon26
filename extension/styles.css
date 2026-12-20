@@ -1,4 +1,16 @@
 /* Shared stylesheet for popup.html and pdf_reader.html. */
+
+/* Non-inheriting icon tokens so an icon on a button never leaks into children. */
+@property --icon-start {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --icon-end {
+  syntax: "*";
+  inherits: false;
+}
+
 :root {
   color-scheme: light dark;
   --bg: #f4f7f8;
@@ -10,6 +22,26 @@
   --accent: #0f6f68;
   --accent-text: #ffffff;
   --mark: #fff0b3;
+  --danger: #d64545;
+
+  /* Inline SVG mask tokens: crisp at any DPI and 100% offline. */
+  --icon-style-size: 1.05em;
+  --icon-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M7 5.2v13.6a1 1 0 0 0 1.52.85l11.2-6.8a1 1 0 0 0 0-1.7L8.52 4.35A1 1 0 0 0 7 5.2Z'/%3E%3C/svg%3E");
+  --icon-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='6' y='4' width='4.5' height='16' rx='1.5'/%3E%3Crect x='13.5' y='4' width='4.5' height='16' rx='1.5'/%3E%3C/svg%3E");
+  --icon-prev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 19 9 12l10-7v14Z' fill='black' stroke='none'/%3E%3Cpath d='M5 18V6'/%3E%3C/svg%3E");
+  --icon-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 5 10 7-10 7V5Z' fill='black' stroke='none'/%3E%3Cpath d='M19 6v12'/%3E%3C/svg%3E");
+  --icon-chevron-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E");
+  --icon-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --icon-compare: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V4m0 0-3 3m3-3 3 3M17 8v12m0 0 3-3m-3 3-3-3'/%3E%3C/svg%3E");
+  --icon-pdf: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M14 2v6h6M8 13h8M8 17h5'/%3E%3C/svg%3E");
+  --icon-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m13 6 6 6-6 6'/%3E%3C/svg%3E");
+  --icon-mic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2' width='6' height='11' rx='3'/%3E%3Cpath d='M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8'/%3E%3C/svg%3E");
+  --icon-stop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Crect x='5' y='5' width='14' height='14' rx='2.5'/%3E%3C/svg%3E");
+  --icon-upload: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12'/%3E%3C/svg%3E");
+  --icon-arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E");
+  --icon-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --icon-volume: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H2v6h4l5 4V5Z'/%3E%3Cpath d='M15.54 8.46a5 5 0 0 1 0 7.07'/%3E%3Cpath d='M19.07 4.93a10 10 0 0 1 0 14.14'/%3E%3C/svg%3E");
+  --icon-volume-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H2v6h4l5 4V5Z'/%3E%3Cpath d='m22 9-6 6M16 9l6 6'/%3E%3C/svg%3E");
 }
 
 /* The same palette works in dark mode without any extra files. */
@@ -24,6 +56,38 @@
     --accent: #58c7b6;
     --accent-text: #08201d;
     --mark: #5b4c15;
+    --danger: #f07171;
+  }
+}
+
+/* CSS-driven icon rendering: any element setting --icon-start or --icon-end gets a masked SVG. */
+@container style(--icon-start) {
+  ::before {
+    --icon-start: inherit;
+    content: "" / "";
+    display: inline-block;
+    width: var(--icon-style-size, 1.05em);
+    height: var(--icon-style-size, 1.05em);
+    background-color: var(--icon-style-color, currentColor);
+    mask: var(--icon-start) no-repeat center / contain;
+    flex: none;
+    pointer-events: none;
+    forced-color-adjust: none;
+  }
+}
+
+@container style(--icon-end) {
+  ::after {
+    --icon-end: inherit;
+    content: "" / "";
+    display: inline-block;
+    width: var(--icon-style-size, 1.05em);
+    height: var(--icon-style-size, 1.05em);
+    background-color: var(--icon-style-color, currentColor);
+    mask: var(--icon-end) no-repeat center / contain;
+    flex: none;
+    pointer-events: none;
+    forced-color-adjust: none;
   }
 }
 
@@ -46,13 +110,14 @@ p {
 }
 
 h1 {
-  font-size: 1.25rem;
-  margin-bottom: 0.15rem;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  margin-bottom: 0;
 }
 
 h2 {
-  font-size: 1rem;
-  margin-bottom: 0.75rem;
+  font-size: 0.92rem;
+  margin-bottom: 0.55rem;
 }
 
 button,
@@ -63,32 +128,108 @@ textarea {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 0.5rem 0.75rem;
+  padding: 0.38rem 0.65rem;
 }
 
 button {
-  min-height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.15rem;
+  font-size: 0.88rem;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
 }
 
 button:hover {
   background: var(--surface-alt);
 }
 
+/* Outlined accent style: clean 1px green contour without solid fill. */
 button.primary {
-  color: var(--accent-text);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, transparent);
   font-weight: 600;
 }
 
 button.primary:hover {
-  filter: brightness(1.08);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: var(--accent);
 }
 
+/* Square icon-only button for transport and collapse controls. */
+.icon-btn {
+  width: 2.15rem;
+  min-width: 2.15rem;
+  padding: 0;
+  --icon-style-size: 1.15em;
+}
+
+/* Component icon bindings (CSS swaps icons automatically on state changes). */
+#btn-prev {
+  --icon-start: var(--icon-prev);
+}
+
+#btn-next {
+  --icon-start: var(--icon-next);
+}
+
+#btn-play {
+  --icon-start: var(--icon-play);
+  --icon-style-size: 1.25em;
+}
+
+#btn-play[data-playing='true'] {
+  --icon-start: var(--icon-pause);
+}
+
+#btn-compact {
+  --icon-start: var(--icon-chevron-up);
+  --icon-style-size: 1.2em;
+}
+
+#btn-compact[aria-expanded='false'] {
+  --icon-start: var(--icon-chevron-down);
+}
+
+#btn-raw {
+  --icon-start: var(--icon-compare);
+}
+
+.btn-pdf {
+  --icon-start: var(--icon-pdf);
+}
+
+#qa-submit {
+  --icon-start: var(--icon-send);
+}
+
+#btn-voice {
+  --icon-start: var(--icon-mic);
+}
+
+#btn-voice.recording {
+  --icon-start: var(--icon-stop);
+}
+
+.file-button {
+  --icon-start: var(--icon-upload);
+}
+
+#btn-page-prev {
+  --icon-start: var(--icon-arrow-left);
+}
+
+#btn-page-next {
+  --icon-end: var(--icon-arrow-right);
+}
+
+/* Single clean keyboard focus glow: hugs the button border instead of drawing a double outline. */
 :focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 /* Hidden visually, but still read by screen readers and reachable by keyboard. */
@@ -126,15 +267,16 @@ button.primary:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   width: 100%;
-  min-height: 2.5rem;
-  margin-top: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  min-height: 2.15rem;
+  padding: 0.38rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-alt);
   color: var(--text);
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -146,8 +288,8 @@ button.primary:hover {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 0.9rem;
-  margin-bottom: 0.75rem;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.48rem;
 }
 
 .section-head {
@@ -158,7 +300,7 @@ button.primary:hover {
 }
 
 .section-head h2 {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.45rem;
 }
 
 .label {
@@ -174,12 +316,14 @@ button.primary:hover {
 .meta,
 .hint {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 /* Long URLs and abbreviations must not break the narrow popup. */
 .chunk-text {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -193,11 +337,13 @@ button.primary:hover {
 }
 
 .corrections {
-  margin-top: 8px;
+  margin-top: 0.35rem;
 }
 
 .corrections summary {
-  padding: 4px 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 2px 0;
   cursor: pointer;
 }
 
@@ -209,7 +355,7 @@ button.primary:hover {
 
 .changes-list {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.3rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -219,8 +365,8 @@ button.primary:hover {
   background: var(--surface-alt);
   border-left: 3px solid var(--accent);
   border-radius: 4px;
-  padding: 0.4rem 0.6rem;
-  font-size: 0.9rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.85rem;
 }
 
 .changes-list .empty {
@@ -228,26 +374,39 @@ button.primary:hover {
   color: var(--muted);
 }
 
+/* Playback controls: square skip icons flanking the primary Play/Pause button. */
 .transport {
   display: grid;
-  grid-template-columns: 1fr 1.2fr 1fr;
+  grid-template-columns: auto 1fr auto;
   gap: 0.4rem;
-  margin-bottom: 0.75rem;
 }
 
-.transport button {
-  font-size: 0.9rem;
-  padding: 0.4rem;
+.player-bar .transport {
+  margin-bottom: 0.65rem;
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
+}
+
+/* Two-column utility row in popup: Raw comparison + PDF reader. */
+.controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
 }
 
 .btn-raw {
   width: 100%;
-  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 0.4rem 0.55rem;
+}
+
+.player-bar .btn-raw {
+  margin-bottom: 0.65rem;
 }
 
 .btn-raw[aria-pressed='true'] {
@@ -256,76 +415,267 @@ button:disabled {
   font-weight: 600;
 }
 
+.options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
 .field-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.player-bar .field-row {
   margin-bottom: 0.5rem;
 }
 
 .field-row select {
-  width: 8rem;
+  width: 5.5rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.88rem;
 }
 
 .toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.player-bar .toggle {
+  margin-top: 0.35rem;
 }
 
 .toggle input {
-  margin-top: 0.3rem;
+  margin: 0;
 }
 
 textarea {
   width: 100%;
   resize: vertical;
-  margin-bottom: 0.5rem;
+  font-size: 0.88rem;
+  line-height: 1.35;
 }
 
-#qa-form .hint {
-  margin: -0.25rem 0 0.5rem;
+/* Unified AI chat container: messages on top, borderless input + corner actions below. */
+.chat-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
 }
 
-#qa-form button {
-  width: 100%;
+.chat-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 75%, var(--line));
 }
 
-#btn-voice {
-  margin: 0.5rem 0;
+/* Scrollable AI chat thread showing user questions on the right and answers on the left. */
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 128px;
+  overflow-y: auto;
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.chat-thread:empty {
+  display: none;
+}
+
+.chat-msg {
+  max-width: 90%;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg.user {
+  align-self: flex-end;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 4px 16px;
+  padding: 0.42rem 0.72rem;
+}
+
+.chat-msg.assistant {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.15rem 0.2rem;
+}
+
+.chat-msg.pending {
+  color: var(--muted);
+}
+
+.chat-text {
+  margin: 0;
+}
+
+.chat-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+}
+
+/* Tiny light Gemini-style speaker toggle below assistant answers. */
+.chat-speak-btn {
+  width: 1.5rem;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  opacity: 0.85;
+  --icon-start: var(--icon-volume);
+  --icon-style-size: 0.95rem;
+}
+
+.chat-speak-btn:hover {
+  opacity: 1;
+  background: var(--surface-alt);
+}
+
+.chat-speak-btn[data-speaking='false'] {
+  opacity: 0.55;
+  --icon-start: var(--icon-volume-off);
+}
+
+.chat-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  padding: 0.45rem 0.5rem 0.45rem 0.65rem;
+}
+
+.chat-composer textarea {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.1rem 0;
+  margin: 0;
+  resize: none;
+  min-height: 1.5rem;
+}
+
+.chat-composer textarea:focus-visible {
+  box-shadow: none;
+}
+
+.chat-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.chat-mic-btn {
+  width: 1.9rem;
+  min-width: 1.9rem;
+  min-height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  --icon-style-size: 1.05rem;
+}
+
+.chat-mic-btn:hover {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.chat-send-btn {
+  width: 1.95rem;
+  min-width: 1.95rem;
+  min-height: 1.95rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  --icon-style-size: 1.05rem;
+}
+
+.chat-send-btn:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+.chat-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
 }
 
 #btn-voice.recording {
-  border: 2px solid currentcolor;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
 }
 
 #qa-status {
   margin: 0;
+  padding: 0.3rem 0.65rem 0;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
-.answer {
-  white-space: pre-line; /* keeps the lines of a list */
-  min-height: 1.5rem;
-  margin: 0.75rem 0 0.25rem;
-  background: var(--surface-alt);
-  border-radius: 8px;
-  padding: 0.6rem;
+#qa-status:empty {
+  display: none;
 }
 
-.meta {
-  margin-bottom: 0;
+/* Sticky compact header: stays visible in expanded mode and is the entire popup when collapsed. */
+.compact-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.5rem 0.65rem;
+  margin-bottom: 0.48rem;
 }
 
 .topbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.brand,
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.brand {
+  flex-wrap: wrap;
+}
+
+.header-actions {
+  flex-shrink: 0;
 }
 
 .tagline {
@@ -339,27 +689,70 @@ textarea {
   background: var(--surface-alt);
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 0.2rem 0.55rem;
+  padding: 0.12rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.badge:empty {
+  display: none;
+}
+
+.popup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.05rem 0.1rem 0;
+}
+
+.footer-note {
   color: var(--muted);
   font-size: 0.75rem;
-  max-width: 60%; /* error messages are longer and wrap */
 }
 
-.footer {
-  color: var(--muted);
-  font-size: 0.78rem;
-  text-align: center;
-  padding: 0.25rem 0 0.5rem;
-}
-
-/* The popup has a fixed width so the player buttons stay predictable. */
+/* The popup has a predictable width, and shrinks smoothly when collapsed to the mini-bar. */
 body.popup {
-  width: 380px;
+  width: 360px;
   max-width: 100%;
 }
 
 body.popup .app {
-  padding: 0.75rem;
+  padding: 0.55rem;
+}
+
+.compact-toggle {
+  width: 1.85rem;
+  min-width: 1.85rem;
+  min-height: 1.85rem;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.compact-toggle:hover {
+  border-color: var(--line);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+body.popup.is-compact {
+  width: 310px;
+}
+
+body.popup.is-compact .app {
+  padding: 0.45rem 0.45rem 0.4rem;
+}
+
+body.popup.is-compact .compact-header {
+  margin-bottom: 0;
+}
+
+body.popup.is-compact .popup-footer {
+  padding-top: 0.35rem;
 }
 
 /* minmax(0, 1fr) lets the PDF area shrink instead of widening the window. */
@@ -385,6 +778,7 @@ body.popup .app {
 
 .chapter-list button {
   width: 100%;
+  justify-content: flex-start;
   border: 0;
   text-align: left;
   font-size: 0.9rem;
@@ -394,11 +788,13 @@ body.popup .app {
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   min-height: 2.5rem;
   background: var(--accent);
   color: var(--accent-text);
   border-radius: 8px;
-  padding: 0.6rem 0.8rem;
+  padding: 0.55rem 0.85rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -468,11 +864,19 @@ body.popup .app {
 
 .player-bar .transport,
 .player-bar .field-row {
-  max-width: 30rem;
+  max-width: 24rem;
 }
 
-.qa-panel textarea {
+.player-bar .btn-raw {
+  max-width: 16rem;
+}
+
+.qa-panel .chat-box {
   max-width: 40rem;
+}
+
+.qa-panel .chat-thread {
+  max-height: 280px;
 }
 
 /* On a small screen the chapter list moves above the reader. */

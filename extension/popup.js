@@ -12,11 +12,30 @@ import {
 } from './player-view.js';
 import { connectQuestions } from './questions.js';
 import { Target, handleRequests, request } from './protocol.js';
-import { loadSettings } from './settings.js';
+import { loadSettings, saveSettings } from './settings.js';
 
 const MAX_TEXT_LENGTH = 500_000; // the server accepts no more
 
 let state = { status: 'idle', total: 0 }; // what the player last reported
+let isCompactMode = false;
+
+// Collapses the popup down to just the sticky playback header.
+const applyCompactMode = (isCompact) => {
+  isCompactMode = Boolean(isCompact);
+  document.body.classList.toggle('is-compact', isCompactMode);
+  byId('popup-details').hidden = isCompactMode;
+  const toggle = byId('btn-compact');
+  toggle.setAttribute('aria-expanded', String(!isCompactMode));
+  const label = isCompactMode ? 'Extinde panoul' : 'Restrânge panoul';
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+};
+
+const toggleCompactMode = async () => {
+  const next = !isCompactMode;
+  applyCompactMode(next);
+  await saveSettings({ compactMode: next });
+};
 
 const showState = (newState) => {
   if (!newState) return;
@@ -94,12 +113,20 @@ byId('btn-play').addEventListener('click', playOrPause);
 byId('btn-prev').addEventListener('click', () => tellPlayer('player-previous'));
 byId('btn-next').addEventListener('click', () => tellPlayer('player-next'));
 byId('btn-raw').addEventListener('click', () => tellPlayer('player-raw', { isRaw: !state.isRaw }));
-connectQuestions({
+byId('btn-compact').addEventListener('click', toggleCompactMode);
+const questions = connectQuestions({
   readContext,
   pauseReading: () => {}, // the offscreen page pauses when it is told that others need silence
   speak: (text) => tellPlayer('speak-answer', { text, options: readOptions() }),
+  stopSpeaking: () => tellPlayer('stop-answer'),
 });
-handleRequests(Target.POPUP, { showState });
+handleRequests(Target.POPUP, {
+  showState,
+  showAnswerState: ({ active }) => questions.setSpeaking(active),
+});
+
+const initialSettings = await loadSettings();
+applyCompactMode(initialSettings.compactMode);
 
 await connectOptions({
   onSpeed: (speed) => tellPlayer('player-speed', { speed }),

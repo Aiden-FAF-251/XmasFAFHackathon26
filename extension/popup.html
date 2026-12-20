@@ -9,96 +9,143 @@
   </head>
   <body class="popup">
     <main class="app">
-      <header class="topbar">
-        <div>
-          <h1>Cititor RO</h1>
-          <p class="tagline">Text românesc, citit local</p>
-        </div>
-        <span class="badge" id="status" role="status" aria-atomic="true">Offline · local</span>
-      </header>
-
-      <section class="card" aria-labelledby="chunk-title">
-        <div class="section-head">
-          <h2 id="chunk-title">Propoziția curentă</h2>
+      <!-- Compact sticky bar: stays visible alone when the user collapses the popup. -->
+      <header class="compact-header">
+        <div class="topbar">
+          <div class="brand">
+            <h1>Cititor RO</h1>
+            <span class="badge" id="status" role="status" aria-atomic="true"></span>
+          </div>
           <span class="counter" id="chunk-progress">0 / 0</span>
         </div>
 
-        <p class="chunk-text" id="chunk-normalized">
-          Apasă Citește pentru a asculta pagina sau textul selectat.
-        </p>
-
-        <!-- Closed at first: a listener does not need it, but it shows what our correction does. -->
-        <details class="corrections">
-          <summary>Ce s-a schimbat</summary>
-          <h3 class="label">Text original</h3>
-          <p class="chunk-text muted" id="chunk-original">Nicio propoziție încărcată.</p>
-          <h3 class="label">Schimbări</h3>
-          <ul class="changes-list" id="changes-list">
-            <li class="empty">Nicio schimbare până acum.</li>
-          </ul>
-        </details>
-      </section>
-
-      <section class="card" aria-label="Controlul citirii">
-        <div class="transport">
-          <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">
-            <span aria-hidden="true">◀</span> Anterior
-          </button>
-          <button type="button" id="btn-play" class="primary" autofocus>
-            <span aria-hidden="true">▶</span> Citește
-          </button>
-          <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">
-            Următor <span aria-hidden="true">▶</span>
-          </button>
+        <div class="transport" role="group" aria-label="Control citire">
+          <button
+            type="button"
+            id="btn-prev"
+            class="icon-btn"
+            aria-label="Propoziția precedentă"
+            title="Anterior"
+          ></button>
+          <button
+            type="button"
+            id="btn-play"
+            class="primary"
+            data-playing="false"
+            aria-label="Citește"
+            title="Citește"
+          ></button>
+          <button
+            type="button"
+            id="btn-next"
+            class="icon-btn"
+            aria-label="Propoziția următoare"
+            title="Următor"
+          ></button>
         </div>
+      </header>
 
-        <button type="button" id="btn-raw" class="btn-raw" aria-pressed="false">
-          Compară: voce fără corectare
-        </button>
+      <div id="popup-details">
+        <section class="card" aria-label="Propoziția curentă">
+          <p class="chunk-text" id="chunk-normalized">Apasă Citește pentru a începe.</p>
 
-        <div class="field-row">
-          <label for="speed">Viteză</label>
-          <select id="speed">
-            <option value="0.5">0.5x</option>
-            <option value="1" selected>1x</option>
-            <option value="1.25">1.25x</option>
-            <option value="1.5">1.5x</option>
-          </select>
-        </div>
+          <!-- Closed by default to keep the popup uncluttered; reveals NLP fixes on demand. -->
+          <details class="corrections">
+            <summary>Corectări</summary>
+            <h3 class="label">Original</h3>
+            <p class="chunk-text muted" id="chunk-original">Nicio propoziție încărcată.</p>
+            <h3 class="label">Schimbări</h3>
+            <ul class="changes-list" id="changes-list">
+              <li class="empty">Nicio schimbare.</li>
+            </ul>
+          </details>
+        </section>
 
-        <label class="toggle" for="bad-words-toggle">
-          <input type="checkbox" id="bad-words-toggle" checked />
-          <span>Filtru cuvinte interzise</span>
-        </label>
+        <section class="card" aria-label="Opțiuni">
+          <div class="controls-grid">
+            <button
+              type="button"
+              id="btn-raw"
+              class="btn-raw"
+              aria-pressed="false"
+              title="Compară vocea fără corectare"
+            >
+              Fără corectare
+            </button>
+            <a class="btn-secondary btn-pdf" href="pdf_reader.html" target="_blank" rel="noopener">
+              Cititor PDF
+            </a>
+          </div>
 
-        <a class="btn-secondary" href="pdf_reader.html" target="_blank" rel="noopener">
-          Deschide cititor PDF
-        </a>
-      </section>
+          <div class="options-row">
+            <div class="field-row">
+              <label for="speed">Viteză</label>
+              <select id="speed">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+            </div>
 
-      <section class="card" aria-labelledby="qa-title">
-        <h2 id="qa-title">Întreabă despre pagină</h2>
-        <form id="qa-form">
-          <label class="sr-only" for="qa-question">Întrebare</label>
-          <textarea
-            id="qa-question"
-            rows="2"
-            required
-            aria-describedby="qa-hint"
-            placeholder="Ex.: Rezumă în 3 puncte"
-          ></textarea>
-          <p class="hint" id="qa-hint">Ex.: Rezumă în 3 puncte</p>
-          <button type="submit" id="qa-submit">Întreabă</button>
-          <button type="button" id="btn-voice" aria-describedby="voice-hint">Întreabă cu vocea</button>
-          <p class="hint" id="voice-hint">Vorbește după semnalul sonor, apoi apasă din nou.</p>
-        </form>
-        <p id="qa-status" role="status" aria-atomic="true"></p>
-        <!-- Not a live region: our own voice reads the answer aloud. -->
-        <p class="answer" id="qa-answer">Răspunsul va apărea aici.</p>
-        <p class="meta" id="qa-meta"></p>
-      </section>
+            <label class="toggle" for="bad-words-toggle">
+              <input type="checkbox" id="bad-words-toggle" checked />
+              <span>Filtru limbaj</span>
+            </label>
+          </div>
+        </section>
 
-      <footer class="footer">Rulează pe acest calculator · fără date trimise în cloud</footer>
+        <section class="card" aria-labelledby="qa-title">
+          <h2 id="qa-title">Întreabă pagina</h2>
+          <form id="qa-form" class="chat-box">
+            <!-- Not a live region: our own voice reads the answer aloud. -->
+            <div class="chat-thread" id="qa-messages"></div>
+            <p id="qa-status" role="status" aria-atomic="true"></p>
+            <div class="chat-composer">
+              <label class="sr-only" for="qa-question">Întrebare</label>
+              <textarea
+                id="qa-question"
+                rows="1"
+                required
+                placeholder="Ex.: Rezumă în 3 puncte"
+              ></textarea>
+              <div class="chat-composer-actions">
+                <button
+                  type="button"
+                  id="btn-voice"
+                  class="chat-mic-btn"
+                  aria-pressed="false"
+                  aria-describedby="voice-hint"
+                  aria-label="Întreabă cu vocea"
+                  title="Voce"
+                ></button>
+                <button
+                  type="submit"
+                  id="qa-submit"
+                  class="chat-send-btn"
+                  aria-label="Trimite întrebarea"
+                  title="Trimite"
+                ></button>
+              </div>
+            </div>
+          </form>
+          <p class="hint chat-hint" id="voice-hint">Vorbește după bip, apoi apasă Stop.</p>
+        </section>
+      </div>
+
+      <!-- Footer bar: collapse/expand arrow sits in the bottom-right corner on the same line. -->
+      <footer class="popup-footer">
+        <span class="footer-note">100% local · fără cloud</span>
+        <button
+          type="button"
+          id="btn-compact"
+          class="icon-btn compact-toggle"
+          aria-expanded="true"
+          aria-controls="popup-details"
+          aria-label="Restrânge panoul"
+          title="Restrânge"
+        ></button>
+      </footer>
     </main>
   </body>
 </html>

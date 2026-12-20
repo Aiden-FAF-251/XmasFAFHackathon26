@@ -4,7 +4,7 @@ import { loadSettings, saveSettings } from './settings.js';
 
 export const MAX_QUESTION_CONTEXT = 12_000; // the server gives the model no more characters than this
 const ACTIVE = ['preparing', 'loading', 'playing'];
-const READY = 'Offline · local';
+const READY = ''; // badge stays hidden while idle/playing and appears only for active notices or errors
 
 const ERRORS = {
   'server-off': 'Serverul local nu răspunde. Pornește start.sh sau start.bat.',
@@ -60,10 +60,13 @@ const showSentence = ({ original, normalized, changes }) => {
 };
 
 const showPlayButton = (isPlaying) => {
-  const icon = document.createElement('span');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = isPlaying ? '❚❚' : '▶';
-  byId('btn-play').replaceChildren(icon, isPlaying ? ' Pauză' : ' Citește');
+  const button = byId('btn-play');
+  const label = isPlaying ? 'Pauză' : 'Citește';
+  // CSS swaps the play/pause SVG icon based on data-playing.
+  button.dataset.playing = String(isPlaying);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.textContent = '';
 };
 
 /** Shows what the player last reported. @param {object} state from PagePlayer */
@@ -76,9 +79,9 @@ export const showPlayerState = (state) => {
   byId('chunk-progress').textContent = hasText ? `${state.index + 1} / ${state.total}` : '0 / 0';
   if (state.chunk) showSentence(state.chunk);
   if (state.status === 'error') showError(state.error);
-  else if (state.status === 'preparing') showStatus('Pregătesc textul…');
+  else if (state.status === 'preparing') showStatus('Pregătesc…');
   else if (state.status === 'loading' && state.chunk?.isPicture) showStatus('Descriu imaginea…');
-  else if (state.status === 'ended') showStatus('Am ajuns la sfârșit.');
+  else if (state.status === 'ended') showStatus('Sfârșit');
   else if (state.status !== 'idle') showStatus(READY);
 };
 
