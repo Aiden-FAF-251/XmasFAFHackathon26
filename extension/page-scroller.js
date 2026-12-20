@@ -12,6 +12,10 @@ export const preparePage = async ({ shouldAdvance }) => {
   const IMAGE_WAIT_MS = 1_500;
   const DRAW_WAIT_MS = 500;
   const MIN_ROMANIAN_SHARE = 0.015; // of all characters; Romanian text has about 3.5% of ă and ț
+  // Many people type without diacritics, so common words count too. Words that other languages
+  // share, such as "si", "este" and "care", are left out. Romanian text has 3% to 6% of these.
+  const ROMANIAN_WORD = /^(?:și|şi|din|pentru|sunt|sînt|sint|sau|prin)$/i;
+  const MIN_ROMANIAN_WORDS = 0.01;
 
   const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
   const hiddenHeight = (element) => element.scrollHeight - element.clientHeight;
@@ -63,11 +67,14 @@ export const preparePage = async ({ shouldAdvance }) => {
     return Promise.race([drawn, sleep(DRAW_WAIT_MS).then(() => false)]);
   };
 
-  /** Some Romanian sites, such as legis.md, say they are in English, so the letters decide first. */
+  /** Some Romanian sites, such as legis.md, say they are in English, so the text decides first. */
   const findLanguage = () => {
     const text = document.body?.innerText ?? '';
     const romanianLetters = text.match(/[ățţ]/gi)?.length ?? 0;
     if (romanianLetters > text.length * MIN_ROMANIAN_SHARE) return 'ro';
+    const words = text.match(/\p{L}+/gu) ?? [];
+    const romanianWords = words.filter((word) => ROMANIAN_WORD.test(word)).length;
+    if (romanianWords > words.length * MIN_ROMANIAN_WORDS) return 'ro';
     // The page controls this value and it reaches the prompt, so accept nothing but a language tag.
     return document.documentElement.lang?.match(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i)?.[0] ?? '';
   };
