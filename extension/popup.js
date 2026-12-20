@@ -150,11 +150,11 @@ const readContext = async () => {
   };
 };
 
-byId('btn-play').addEventListener('click', playOrPause);
-byId('btn-prev').addEventListener('click', () => tellPlayer('player-previous'));
-byId('btn-next').addEventListener('click', () => tellPlayer('player-next'));
-byId('btn-raw').addEventListener('click', () => tellPlayer('player-raw', { isRaw: !state.isRaw }));
-byId('btn-compact').addEventListener('click', toggleCompactMode);
+byId('btn-play')?.addEventListener('click', playOrPause);
+byId('btn-prev')?.addEventListener('click', () => tellPlayer('player-previous'));
+byId('btn-next')?.addEventListener('click', () => tellPlayer('player-next'));
+byId('btn-raw')?.addEventListener('click', () => tellPlayer('player-raw', { isRaw: !state.isRaw }));
+byId('btn-compact')?.addEventListener('click', toggleCompactMode);
 const questions = connectQuestions({
   readContext,
   pauseReading: () => {}, // the offscreen page pauses when it is told that others need silence
