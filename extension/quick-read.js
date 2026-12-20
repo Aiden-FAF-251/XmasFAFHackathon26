@@ -146,15 +146,7 @@
   speedBtn.textContent = '1x';
   speedBtn.title = 'Schimbă viteza';
 
-  let isRaw = false;
-  const rawBtn = document.createElement('button');
-  rawBtn.type = 'button';
-  rawBtn.className = 'pill';
-  rawBtn.setAttribute('aria-pressed', 'false');
-  rawBtn.textContent = 'Fără corectare';
-  rawBtn.title = 'Compară vocea brută cu Cititor RO';
-
-  controls.append(prevBtn, playBtn, nextBtn, speedBtn, rawBtn);
+  controls.append(prevBtn, playBtn, nextBtn, speedBtn);
 
   const right = document.createElement('div');
   right.className = 'right';
@@ -202,11 +194,9 @@
     prevBtn.disabled = !hasText;
     nextBtn.disabled = !hasText;
     counterEl.textContent = hasText ? `${state.index + 1} / ${state.total}` : '0 / 0';
-    isRaw = Boolean(state.isRaw);
-    rawBtn.setAttribute('aria-pressed', String(isRaw));
     if (state.chunk) {
       sentenceEl.classList.remove('muted');
-      sentenceEl.textContent = isRaw ? state.chunk.original : state.chunk.normalized || state.chunk.original;
+      sentenceEl.textContent = state.chunk.normalized || state.chunk.original;
     }
     if (state.status === 'preparing') statusEl.textContent = 'Pregătesc…';
     else if (state.status === 'loading') statusEl.textContent = 'Încarc vocea…';
@@ -261,11 +251,6 @@
     const speed = SPEEDS[speedIdx];
     speedBtn.textContent = `${speed}x`;
     chrome.runtime.sendMessage({ quickRead: 'quick-read-speed', speed }).catch(() => {});
-  });
-  rawBtn.addEventListener('click', () => {
-    isRaw = !isRaw;
-    rawBtn.setAttribute('aria-pressed', String(isRaw));
-    chrome.runtime.sendMessage({ quickRead: 'quick-read-raw', isRaw }).catch(() => {});
   });
   stopBtn.addEventListener('click', cleanup);
   host.addEventListener('cititor-ro-close', cleanup);
