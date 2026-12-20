@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cititor PDF RO</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="reader">
+    <a class="skip-link" href="#reader-main">Sari la conținutul principal</a>
+    <header class="reader-topbar">
+      <div>
+        <h1>Cititor PDF RO</h1>
+        <p class="tagline">Citire cu voce locală, fără internet</p>
+      </div>
+      <span class="badge" id="status" role="status" aria-atomic="true">Offline · local</span>
+    </header>
+
+    <div class="reader-layout">
+      <aside class="sidebar" aria-labelledby="chapters-title">
+        <h2 id="chapters-title">Cuprins</h2>
+        <nav aria-label="Capitolele documentului">
+          <ul class="chapter-list" id="chapter-list">
+            <li class="empty">Încarcă un PDF pentru a vedea capitolele.</li>
+          </ul>
+        </nav>
+
+        <label class="file-button" for="pdf-file">
+          Alege PDF local
+          <input class="sr-only" type="file" id="pdf-file" accept="application/pdf" />
+        </label>
+        <p class="hint">Fișierul rămâne pe calculator.</p>
+      </aside>
+
+      <main class="reader-main" id="reader-main">
+        <div class="pdf-bar">
+          <span id="page-info">Pagina 0 din 0</span>
+          <span id="pages-left">0 pagini rămase</span>
+        </div>
+
+        <section class="pdf-viewer" id="pdf-viewer" aria-label="Pagina PDF" tabindex="0">
+          <p class="pdf-placeholder">Pagina PDF va apărea aici.</p>
+        </section>
+
+        <!-- Aceeași bară de control ca în popup.html, cu aceleași id-uri. -->
+        <section class="player-bar card" aria-label="Controlul citirii">
+          <div class="transport">
+            <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">
+              <span aria-hidden="true">◀</span> Anterior
+            </button>
+            <button type="button" id="btn-play" class="primary">
+              <span aria-hidden="true">▶</span> Citește
+            </button>
+            <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">
+              Următor <span aria-hidden="true">▶</span>
+            </button>
+          </div>
+
+          <div class="field-row">
+            <label for="speed">Viteză</label>
+            <select id="speed">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </div>
+
+          <label class="toggle" for="bad-words-toggle">
+            <input type="checkbox" id="bad-words-toggle" checked />
+            <span>Filtru cuvinte interzise</span>
+          </label>
+        </section>
+
+        <section class="qa-panel card" aria-labelledby="qa-title">
+          <div class="section-head">
+            <h2 id="qa-title">Întreabă despre pagină</h2>
+            <span class="counter" id="chunk-progress">0 / 0</span>
+          </div>
+
+          <h3 class="label">Text original</h3>
+          <p class="chunk-text muted" id="chunk-original">Nicio propoziție încărcată.</p>
+          <h3 class="label">Text pentru citire</h3>
+          <p class="chunk-text" id="chunk-normalized">Normalizarea va apărea aici.</p>
+          <h3 class="label">Ce s-a schimbat</h3>
+          <ul class="changes-list" id="changes-list">
+            <li class="empty">Nicio schimbare până acum.</li>
+          </ul>
+
+          <form id="qa-form">
+            <label class="sr-only" for="qa-question">Întrebare</label>
+            <textarea
+              id="qa-question"
+              rows="2"
+              required
+              aria-describedby="qa-hint"
+              placeholder="Ex.: Rezumă în 3 puncte"
+            ></textarea>
+            <p class="hint" id="qa-hint">Ex.: Rezumă în 3 puncte</p>
+            <button type="submit" id="qa-submit">Întreabă</button>
+          </form>
+          <p class="answer" id="qa-answer" aria-live="polite" aria-atomic="true">
+            Răspunsul va apărea aici.
+          </p>
+          <p class="meta" id="qa-meta"></p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
