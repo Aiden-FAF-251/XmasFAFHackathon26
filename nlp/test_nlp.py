@@ -134,8 +134,25 @@ class ReaderTests(unittest.TestCase):
                 ("Conform art. IV din lege", "Conform articolul patru din lege"),
                 ("Textul art. V", "Textul articolul cinci"),
                 ("prevederile art. V", "prevederile articolului cinci"),
-                ("Prin art. XVI și XXIV", "Prin articolele șaisprezece și XXIV"),
+                ("Prin art. XVI și XXIV", "Prin articolele șaisprezece și douăzeci și patru"),
             ])
+
+    def test_de_before_units(self):
+        self.assert_normalized([
+            ("5.000 m.", "cinci mii de metri"), ("1 000 m.", "o mie de metri"),
+            ("25 min.", "douăzeci și cinci de minute"),
+            ("1.015 m.", "o mie cincisprezece metri"), ("5 m.", "cinci metri"),
+            ("2,50 m.", "doi virgulă cinci zero metri"),
+        ])
+
+    def test_roman_lists(self):
+        self.assert_normalized([
+            ("art. IV și V", "articolele patru și cinci"),
+            ("art. I, II și IV", "articolele unu, doi și patru"),
+            ("cap. II-IV", "capitolul doi-patru"),
+            # Without a cue such as "art." capital letters are not numerals.
+            ("vitamina C și D", "vitamina C și D"), ("art. IV, M. Ion", "articolul patru, M. Ion"),
+        ])
 
     def test_acronyms(self):
         self.assert_normalized([

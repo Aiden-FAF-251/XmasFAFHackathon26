@@ -19,7 +19,7 @@ def count(n, singular, plural):
     if n == 1:
         return "un " + singular
     prefix = say(n)
-    link = " de " if n >= 20 and n % 100 not in range(1, 20) else " "
+    link = " de " if needs_de(n) else " "
     # "o sută un lei", but "douăzeci și unu de lei"
     if link == " " and prefix.endswith(" unu"):
         prefix = prefix.removesuffix("unu") + "un"
@@ -39,10 +39,21 @@ def spoken_date(raw):
     return f"{first} {RO['months'][month-1]} {say(year)}"
 
 
-def spoken_number(raw, unit=""):
+def split_number(raw):
+    """Return the digits before and after the decimal mark: "1.250,5" gives ("1250", "5")."""
     cleaned = re.sub(r"[ \u00a0]", "", raw)
     cleaned = re.sub(r"\.(?=\d{3}(?:[.,]|$))", "", cleaned)
     whole, _, fraction = cleaned.replace(",", ".").partition(".")
+    return whole, fraction
+
+
+def needs_de(n):
+    """Romanian puts "de" after 20 and more, except for 101-119, 1001-1019 and so on."""
+    return n >= 20 and n % 100 not in range(1, 20)
+
+
+def spoken_number(raw, unit=""):
+    whole, fraction = split_number(raw)
     if len(whole) > 15 or len(fraction) > 12:
         return raw + (" " + unit if unit else "")
     n = int(whole)

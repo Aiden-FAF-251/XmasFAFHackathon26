@@ -3,7 +3,7 @@ import re
 from functools import lru_cache
 
 from . import disambiguator as context
-from .numerals import DATE, NUMBER, ROMAN, spoken_date, spoken_number, spoken_roman
+from .numerals import DATE, NUMBER, ROMAN, needs_de, split_number, spoken_date, spoken_number, spoken_roman
 from .resources import abbreviations, modern, read, load
 from . import moderation
 
@@ -142,17 +142,20 @@ def replacement(match, text, simple):
         return spoken_date(raw), "rule"
     if kind == "roman":
         # Single letters and acronyms are read as numerals only with an explicit cue.
-        if text.strip() == raw or re.search(r"(?:\b(?:cap|vol|art|sec|s)\.|\b(?:capitolul|secolul|volumul|al|a|clasa))\s*$", text[max(0,a-25):a], re.I):
+        # The cue also covers a list, so "art. IV și V" reads both.
+        cue = (r"(?i:\b(?:cap|vol|art|sec|s)\.|\b(?:capitolul|secolul|volumul|al|a|clasa)\b)"
+               r"\s*(?:[IVXLCDM]+\s*(?:,|și\b|[-–])\s*)*$")
+        if text.strip() == raw or re.search(cue, text[max(0, a-40):a]):
             return spoken_roman(raw), "rule"
         return raw, "rule"
     if kind in ("number", "money", "amount"):
         unit = re.search(r"(?i)MDL|EUR|USD|%", raw)
         number = re.search(NUMBER, raw)[0]
         result = spoken_number(number, unit[0] if unit else "")
-        if not unit and number.isdigit() and len(number) <= 15:
-            n = int(number)
+        whole, fraction = split_number(number)
+        if not unit and not fraction and len(whole) <= 15:
             measure = re.match(r"^\s*(?:min|sec|m|vol)\.", text[b:b+12], re.I)
-            if measure and n >= 20 and n % 100 not in range(1, 20):
+            if measure and needs_de(int(whole)):
                 result += " de"
         return result, "rule"
     if kind == "article":
