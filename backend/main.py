@@ -165,7 +165,7 @@ class SpeakRequest(BaseModel):
     )
     speed: float = Field(default=1.0, ge=0.5, le=2.0, description="Playback speed.")
     voice: str | None = Field(
-        default=None, description="Optional voice name (liana-medium, mihai-medium)."
+        default=None, description="Optional voice name (mihai-medium, liana-medium)."
     )
 
 

@@ -5,7 +5,7 @@ REM Safe for Airplane Mode once venv and Piper model are present.
 setlocal
 cd /d "%~dp0"
 
-if "%PIPER_VOICE%"=="" set PIPER_VOICE=liana-medium
+if "%PIPER_VOICE%"=="" set PIPER_VOICE=mihai-medium
 if "%HOST%"=="" set HOST=127.0.0.1
 if "%PORT%"=="" set PORT=8000
 if "%OLLAMA_KEEP_ALIVE%"=="" set OLLAMA_KEEP_ALIVE=-1
@@ -38,7 +38,7 @@ if errorlevel 1 (
 )
 
 REM Verify both .onnx and .onnx.json exist via runtime helper before skipping download.
-venv\Scripts\python.exe -c "import sys; from backend.tts_engine import find_local_model; sys.exit(0 if find_local_model() else 1)" >nul 2>&1
+venv\Scripts\python.exe -c "import sys; from backend.tts_engine import has_chosen_voice; sys.exit(0 if has_chosen_voice() else 1)" >nul 2>&1
 if errorlevel 1 (
     echo [4/4] Downloading Romanian Piper TTS voice ^(%PIPER_VOICE%^)...
     venv\Scripts\python.exe -m backend.tts_engine "%PIPER_VOICE%"

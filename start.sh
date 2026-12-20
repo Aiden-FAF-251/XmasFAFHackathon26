@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
-VOICE_NAME="${PIPER_VOICE:-liana-medium}"
+VOICE_NAME="${PIPER_VOICE:-mihai-medium}"
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8000}"
 export OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:--1}"
@@ -45,7 +45,7 @@ else
 fi
 
 # Verify both .onnx and .onnx.json exist via runtime helper before skipping download.
-if ! ./venv/bin/python -c "import sys; from backend.tts_engine import find_local_model; sys.exit(0 if find_local_model() else 1)" 2>/dev/null; then
+if ! ./venv/bin/python -c "import sys; from backend.tts_engine import has_chosen_voice; sys.exit(0 if has_chosen_voice() else 1)" 2>/dev/null; then
   echo "[4/4] Downloading Romanian Piper TTS voice ($VOICE_NAME)..."
   ./venv/bin/python -m backend.tts_engine "$VOICE_NAME"
 else

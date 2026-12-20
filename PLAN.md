@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 **Стек (простой и без боли с установкой):**
-- **Backend + NLP + TTS:** Python 3.11+, `FastAPI`, `uvicorn`, **TTS:** `piper-tts` (`eduardem/piper-liana-romanian` для демо + `ro_RO-mihai-medium` MIT fallback), `num2words`, `scikit-learn` (или лёгкий румынский классификатор)
+- **Backend + NLP + TTS:** Python 3.11+, `FastAPI`, `uvicorn`, **TTS:** `piper-tts` (`ro_RO-mihai-medium`, MIT + `eduardem/piper-liana-romanian` fallback), `num2words`, `scikit-learn` (или лёгкий румынский классификатор)
 - **Фаза 2 — Q&A / Summarize / Vision & STT (опц.):** `gemma4:e4b` (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до выхода на сцену; `gemma4:e2b` как fallback для 8 GB RAM) + **STT (бонус):** `faster-whisper` (`small`, `int8`) для голосовых вопросов (`/api/transcribe`)
 - **Frontend:** Chrome Extension (Manifest V3, чистый HTML/CSS/JS) + 1 локальная страница `pdf_reader.html` с **локально забандленным `PDF.js` (0 CDN — работает в Airplane Mode!)**
 
@@ -100,7 +100,7 @@ ro-voice-sovereign/
 
 ### Участник 1 — Backend + Piper TTS + Gemma 4 (+ опц. faster-whisper STT)
 - Поднимает `FastAPI` с CORS (чтобы Chrome Extension мог стучаться на `http://localhost:8000`) и эндпоинтами `/api/prepare`, `/api/speak`, `/api/ask`, `/api/health`.
-- Подключает **TTS:** `Piper` (`eduardem/piper-liana-romanian` для лучшего звучания на демо + `ro_RO-mihai-medium` MIT fallback, кэш аудио по хэшу текста).
+- Подключает **TTS:** `Piper` (`ro_RO-mihai-medium`, MIT + `eduardem/piper-liana-romanian` fallback, кэш аудио по хэшу текста).
 - На этапе Фазы 2 прикручивает **`gemma4:e4b`** (через `Ollama`, `OLLAMA_KEEP_ALIVE=-1` + pre-warm до сцены; `gemma4:e2b` fallback на 8 GB RAM) для «Summarize / Q&A» и описания картинок (Vision). *(Бонус Фазы 2: **STT** через `faster-whisper` (`small`, `int8`) + `/api/transcribe` для голосовых вопросов незрячего пользователя.)*
 - Делает единый скрипт запуска `start.sh` / `start.bat`.
 
