@@ -102,9 +102,28 @@ export const readPageText = () => {
   const blocks = document.body ? toBlocks(tidy(collect(findMain()))) : [];
   const mainText = blocks.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n');
   const visibleText = document.body ? tidy(document.body.innerText || '') : '';
+  const metaDescription =
+    document.querySelector('meta[name="description"], meta[property="og:description"]')?.content?.trim().slice(0, 400) || '';
+  const headings = document.body
+    ? [...document.querySelectorAll('h1, h2, h3')]
+        .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible')
+        .map((el) => el.innerText.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .slice(0, 25)
+    : [];
+  const imageAlts = document.body
+    ? [...document.querySelectorAll('img[alt], figcaption')]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => (el.tagName === 'IMG' ? el.alt : el.innerText).replace(/\s+/g, ' ').trim())
+        .filter((t) => t.length >= 4)
+        .slice(0, 15)
+    : [];
   return {
     url: location.href,
     title: document.title.slice(0, 200),
+    metaDescription,
+    headings,
+    imageAlts,
     selection: tidy(getSelection().toString()),
     text: mainText || visibleText,
     visibleText,

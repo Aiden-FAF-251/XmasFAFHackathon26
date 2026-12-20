@@ -102,11 +102,17 @@ const playOrPause = async () => {
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
-  const bodyText =
-    page.text && page.text.length >= 200 ? page.text : page.visibleText || page.text || '';
+  // Use mainText when it captures most of the page; otherwise fall back to full visibleText
+  // so landing pages (like university/gov portals) do not lose hero banners, cards, or lists.
+  const mainLen = page.text?.length || 0;
+  const visibleLen = page.visibleText?.length || 0;
+  const bodyText = mainLen >= 200 && mainLen >= visibleLen * 0.6 ? page.text : page.visibleText || page.text || '';
   const header = [
     page.title ? `Titlul paginii: ${page.title}` : '',
     page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+    page.metaDescription ? `Descriere site: ${page.metaDescription}` : '',
+    page.headings?.length ? `Secțiuni principale: ${page.headings.join(' | ')}` : '',
+    page.imageAlts?.length ? `Imagini pe pagină: ${page.imageAlts.join(' | ')}` : '',
     page.selection ? `Text selectat de utilizator:\n${page.selection}` : '',
   ]
     .filter(Boolean)
