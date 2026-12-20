@@ -8,6 +8,7 @@ Run from repository root:
 from __future__ import annotations
 
 from contextlib import contextmanager
+import importlib.util
 import io
 from pathlib import Path
 import sys
@@ -24,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.main import MAX_AUDIO_BYTES, app  # noqa: E402
+from backend.nlp_bridge import MAX_SPEAK_CHARS, warmup_nlp  # noqa: E402
 from backend.qa_engine import _pick_preferred_model, qa_engine  # noqa: E402
 from backend.stt_engine import _safe_audio_suffix  # noqa: E402
 from backend.tts_engine import VOICE_CATALOG, tts_engine  # noqa: E402
@@ -189,6 +191,61 @@ def test_prepare(client: TestClient) -> None:
     empty_resp = client.post("/api/prepare", json={"text": "   "})
     assert empty_resp.status_code == 400
     print("[PASS] POST /api/prepare (abbreviations, >5k split, bad_words flag, fallback)")
+
+
+def test_nlp_integration(client: TestClient) -> None:
+    """The real nlp/ module must work through the API, not only the fallback."""
+    assert client.get("/api/health").json()["services"]["nlp"] == "ready (nlp.normalizer)"
+
+    # The exact example from PLAN.md.
+    text = "Conform art. 1, mun. Chișinău alocă 500 MDL."
+    chunks = client.post("/api/prepare", json={"text": text}).json()["chunks"]
+    assert chunks == [
+        {
+            "id": 0,
+            "original": text,
+            "normalized": "Conform articolul unu, municipiul Chișinău alocă cinci sute de lei moldovenești.",
+            "changes": [
+                {"from": "art. 1", "to": "articolul unu", "source": "context_ai"},
+                {"from": "mun.", "to": "municipiul", "source": "rule"},
+                {"from": "500 MDL", "to": "cinci sute de lei moldovenești", "source": "rule"},
+            ],
+        }
+    ], chunks
+
+    # Street abbreviations must not end a sentence.
+    street = client.post("/api/prepare", json={"text": "Locuiește pe șos. Hîncești. Are casă."})
+    assert len(street.json()["chunks"]) == 2, street.json()["chunks"]
+    print("[PASS] NLP integration (PLAN.md example, health, abbreviations)")
+
+
+def test_spoken_length(client: TestClient) -> None:
+    """Numbers get much longer when spelled out, but /api/speak accepts 5,000 characters."""
+    text = "9999 " * 1000
+    chunks = client.post("/api/prepare", json={"text": text}).json()["chunks"]
+    assert max(len(c["normalized"]) for c in chunks) <= MAX_SPEAK_CHARS
+    assert [c["id"] for c in chunks] == list(range(len(chunks)))
+    assert " ".join(c["original"] for c in chunks) == text.strip()
+    print("[PASS] Chunks stay short enough for /api/speak after normalization")
+
+
+def test_nlp_problems(client: TestClient) -> None:
+    """A missing package is reported, and a failed warm-up never stops the server."""
+    real_find_spec = importlib.util.find_spec
+
+    def without_sklearn(name: str, *args):
+        return None if name == "sklearn" else real_find_spec(name, *args)
+
+    with patch("importlib.util.find_spec", side_effect=without_sklearn):
+        status = client.get("/api/health").json()["services"]["nlp"]
+        assert "scikit-learn" in status, status
+
+    with patch("nlp.disambiguator.warmup", side_effect=RuntimeError("boom")) as warmup:
+        assert warmup_nlp() is False
+        with TestClient(app) as other_client:
+            assert other_client.get("/api/health").status_code == 200
+        assert warmup.call_count == 2, "the server must warm up the classifier on start"
+    print("[PASS] NLP problems (missing scikit-learn reported, failed warm-up survived)")
 
 
 def test_speak(client: TestClient) -> None:
@@ -448,6 +505,9 @@ def main() -> None:
     with TestClient(app) as client:
         test_health_cors_and_body_limit(client)
         test_prepare(client)
+        test_nlp_integration(client)
+        test_spoken_length(client)
+        test_nlp_problems(client)
         test_speak(client)
         test_ask_lmstudio_vision_and_security(client)
         test_prewarm_ollama(client)
