@@ -1,3 +1,4 @@
+import { prepareText } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
@@ -99,6 +100,18 @@ const playOrPause = async () => {
   });
 };
 
+const expandAbbreviations = async (text) => {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  try {
+    const chunks = await prepareText(trimmed, { filterBadWords: readOptions().filterBadWords });
+    const normalized = chunks.map((chunk) => chunk.normalized).filter(Boolean).join(' ');
+    return normalized || trimmed;
+  } catch {
+    return trimmed;
+  }
+};
+
 const readContext = async () => {
   const page = await readPage();
   if (!page) return null;
@@ -106,18 +119,20 @@ const readContext = async () => {
   // so landing pages (like university/gov portals) do not lose hero banners, cards, or lists.
   const mainLen = page.text?.length || 0;
   const visibleLen = page.visibleText?.length || 0;
-  const bodyText = mainLen >= 200 && mainLen >= visibleLen * 0.6 ? page.text : page.visibleText || page.text || '';
+  const rawBody = mainLen >= 200 && mainLen >= visibleLen * 0.6 ? page.text : page.visibleText || page.text || '';
+  const expandedBody = await expandAbbreviations(rawBody.slice(0, MAX_QUESTION_CONTEXT));
+  const expandedSelection = page.selection ? await expandAbbreviations(page.selection) : '';
   const header = [
     page.title ? `Titlul paginii: ${page.title}` : '',
     page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
     page.metaDescription ? `Descriere site: ${page.metaDescription}` : '',
     page.headings?.length ? `Secțiuni principale: ${page.headings.join(' | ')}` : '',
     page.imageAlts?.length ? `Imagini pe pagină: ${page.imageAlts.join(' | ')}` : '',
-    page.selection ? `Text selectat de utilizator:\n${page.selection}` : '',
+    expandedSelection ? `Text selectat de utilizator:\n${expandedSelection}` : '',
   ]
     .filter(Boolean)
     .join('\n');
-  const fullText = [header, bodyText].filter(Boolean).join('\n\n');
+  const fullText = [header, expandedBody].filter(Boolean).join('\n\n');
   const isCut = fullText.length > MAX_QUESTION_CONTEXT;
   let imageBase64 = null;
   if (!page.hasPassword && chrome.tabs?.captureVisibleTab) {
