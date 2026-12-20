@@ -66,7 +66,7 @@ const showPlayButton = (isPlaying) => {
   button.dataset.playing = String(isPlaying);
   button.setAttribute('aria-label', label);
   button.title = label;
-  button.textContent = label;
+  button.textContent = '';
 };
 
 /** Shows what the player last reported. @param {object} state from PagePlayer */

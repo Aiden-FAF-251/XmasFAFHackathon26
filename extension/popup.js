@@ -2,6 +2,7 @@ import { prepareText } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
+  MAX_QUESTION_CONTEXT,
   byId,
   connectOptions,
   isActive,
@@ -119,7 +120,7 @@ const readContext = async () => {
   const mainLen = page.text?.length || 0;
   const visibleLen = page.visibleText?.length || 0;
   const rawBody = mainLen >= 200 && mainLen >= visibleLen * 0.6 ? page.text : page.visibleText || page.text || '';
-  const expandedBody = await expandAbbreviations(rawBody.slice(0, 12_000));
+  const expandedBody = await expandAbbreviations(rawBody.slice(0, MAX_QUESTION_CONTEXT));
   const expandedSelection = page.selection ? await expandAbbreviations(page.selection) : '';
   const header = [
     page.title ? `Titlul paginii: ${page.title}` : '',
@@ -132,6 +133,7 @@ const readContext = async () => {
     .filter(Boolean)
     .join('\n');
   const fullText = [header, expandedBody].filter(Boolean).join('\n\n');
+  const isCut = fullText.length > MAX_QUESTION_CONTEXT;
   let imageBase64 = null;
   if (!page.hasPassword && chrome.tabs?.captureVisibleTab) {
     try {
@@ -142,9 +144,9 @@ const readContext = async () => {
     }
   }
   return {
-    text: fullText.slice(0, 12_000),
+    text: fullText.slice(0, MAX_QUESTION_CONTEXT),
     imageBase64,
-    note: fullText.length > 12_000 ? 'doar începutul paginii (12.000 de caractere)' : '',
+    note: isCut ? 'doar începutul paginii (12.000 de caractere)' : '',
   };
 };
 
