@@ -5,8 +5,16 @@
 
   const extractPageForRead = () => {
     const selection = (window.getSelection()?.toString() || '').replace(/\s+/g, ' ').trim();
-    const main = document.querySelector('main, [role="main"], article') || document.body;
-    const raw = (main?.innerText || document.body?.innerText || '').trim();
+    const bodyClone = document.body?.cloneNode(true);
+    if (bodyClone) {
+      for (const el of bodyClone.querySelectorAll('nav, footer, aside, script, style, noscript, template, [role="navigation"], [aria-hidden="true"], #cititor-ro-quick-read-host, #cititor-ro-quick-ask-host')) {
+        el.remove();
+      }
+    }
+    const cleanBody = (bodyClone?.innerText || document.body?.innerText || '').trim();
+    const mainEl = document.querySelector('main, [role="main"]');
+    const mainRaw = (mainEl?.innerText || '').trim();
+    const raw = mainRaw.length >= 400 && mainRaw.length >= cleanBody.length * 0.5 ? mainRaw : cleanBody;
     const text = raw
       .split('\n')
       .map((line) => line.replace(/\s+/g, ' ').trim())

@@ -28,7 +28,8 @@ NON_SPLITTING_ABBREVS = frozenset({
     "art", "alin", "cap", "nr", "pct", "lit", "obs", "ex", "fig", "tab", "cca", "dvs",
     "mun", "str", "jud", "int", "bd", "ap", "dr", "dl", "dna",
     "șos", "şos", "com", "or", "aprox",
-    "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel", "mob", "bl", "et", "sc",
+    "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel",
+    "acad", "univ", "fac", "conf", "lect", "asist", "hab", "mob", "bl", "et", "sc",
     "r-nul", "s.r.l", "î.s", "î.m", "d.p.d.v", "ș.a.m.d", "ş.a.m.d",
 })
 

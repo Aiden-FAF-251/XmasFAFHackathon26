@@ -85,7 +85,9 @@ export const readPageText = () => {
   const findMain = () => {
     const articles = document.querySelectorAll('article');
     const main = document.querySelector('main, [role=main]') ?? (articles.length === 1 ? articles[0] : null);
-    return main && main.innerText.trim().length >= MIN_MAIN_LENGTH ? main : document.body;
+    const bodyLen = document.body?.innerText?.trim().length || 0;
+    const mainLen = main?.innerText?.trim().length || 0;
+    return main && mainLen >= MIN_MAIN_LENGTH && mainLen >= bodyLen * 0.45 ? main : document.body;
   };
 
   const toBlocks = (text) => {
