@@ -25,7 +25,13 @@ if str(ROOT) not in sys.path:
 
 from backend.main import MAX_AUDIO_BYTES, app  # noqa: E402
 from backend.qa_engine import _pick_preferred_model, qa_engine  # noqa: E402
-from backend.stt_engine import _safe_audio_suffix  # noqa: E402
+from backend.stt_engine import (  # noqa: E402
+    RO_INITIAL_PROMPT,
+    _decode_audio_16k,
+    _normalize_language,
+    _safe_audio_suffix,
+    stt_engine,
+)
 from backend.tts_engine import VOICE_CATALOG, tts_engine  # noqa: E402
 
 
@@ -392,22 +398,41 @@ def test_prewarm_ollama(client: TestClient) -> None:
 def test_transcribe(client: TestClient) -> None:
     assert _safe_audio_suffix("../../evil.exe") == ".wav"
     assert _safe_audio_suffix("voice.WEBM") == ".webm"
+    assert _normalize_language("auto") is None
+    assert _normalize_language("   ") == "ro"
+    assert _normalize_language("") == "ro"
 
     fake_model = MagicMock()
     fake_model.transcribe.return_value = (
         [SimpleNamespace(text="Ce prevede articolul unu?")],
         SimpleNamespace(language="ro"),
     )
-    with patch("backend.stt_engine.stt_engine._get_model", return_value=fake_model):
-        resp = client.post(
+    fake_pcm = [0.0, 0.1]
+    with patch("backend.stt_engine.stt_engine._get_model", return_value=fake_model), patch(
+        "backend.stt_engine._decode_audio_16k", return_value=fake_pcm
+    ):
+        resp_ro = client.post(
+            "/api/transcribe",
+            files={"file": ("voice.wav", b"RIFF0000WAVE", "audio/wav")},
+            data={"language": "   "},
+        )
+        assert resp_ro.status_code == 200, resp_ro.text
+        assert resp_ro.json()["text"] == "Ce prevede articolul unu?"
+        # Blank language defaults to 'ro' with Romanian domain prompt and anti-hallucination flag.
+        ro_kwargs = fake_model.transcribe.call_args.kwargs
+        assert ro_kwargs["language"] == "ro"
+        assert ro_kwargs["condition_on_previous_text"] is False
+        assert ro_kwargs["initial_prompt"] == RO_INITIAL_PROMPT
+
+        resp_auto = client.post(
             "/api/transcribe",
             files={"file": ("voice.wav", b"RIFF0000WAVE", "audio/wav")},
             data={"language": "auto"},
         )
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["text"] == "Ce prevede articolul unu?"
-        # 'auto' must be converted to None for faster-whisper auto-detection.
-        assert fake_model.transcribe.call_args.kwargs["language"] is None
+        assert resp_auto.status_code == 200, resp_auto.text
+        auto_kwargs = fake_model.transcribe.call_args.kwargs
+        assert auto_kwargs["language"] is None
+        assert "initial_prompt" not in auto_kwargs
 
     empty = client.post(
         "/api/transcribe",
@@ -426,22 +451,78 @@ def test_transcribe(client: TestClient) -> None:
         )
         assert missing_stt.status_code == 501, missing_stt.text
 
-    # Corrupted audio decoding error must return 400 instead of unhandled 500.
-    corrupt_model = MagicMock()
-    corrupt_model.transcribe.side_effect = OSError("Invalid data found when processing input")
-    with patch("backend.stt_engine.stt_engine._get_model", return_value=corrupt_model):
+    # Uncached model in strict offline mode (STT_ALLOW_DOWNLOAD unset) must return 503.
+    with patch(
+        "backend.stt_engine.stt_engine._get_model",
+        side_effect=RuntimeError("Whisper model 'small' is not cached locally."),
+    ):
+        offline_err = client.post(
+            "/api/transcribe",
+            files={"file": ("voice.wav", b"RIFF0000WAVE", "audio/wav")},
+        )
+        assert offline_err.status_code == 503, offline_err.text
+
+    # Corrupted audio decoding error must return 400 with sanitized error detail.
+    with patch("backend.stt_engine.stt_engine._get_model", return_value=fake_model), patch(
+        "backend.stt_engine._decode_audio_16k",
+        side_effect=ValueError("Could not decode uploaded audio: invalid or unsupported format."),
+    ):
         corrupt = client.post(
             "/api/transcribe",
             files={"file": ("broken.webm", b"not-audio", "audio/webm")},
         )
         assert corrupt.status_code == 400
+        assert "/tmp" not in corrupt.json()["detail"] and "/var/" not in corrupt.json()["detail"]
+
+    # Real in-memory PyAV decoder checks (when optional STT deps are installed).
+    if stt_engine.is_installed():
+        # Valid 0.1s WAV must decode to float32 samples in [-1, 1].
+        short_buf = io.BytesIO()
+        with wave.open(short_buf, "wb") as wf:
+            _write_dummy_wav(wf)
+        pcm = _decode_audio_16k(short_buf.getvalue(), max_seconds=2)
+        assert len(pcm) > 0
+
+        # Audio exceeding max_seconds must raise ValueError cleanly.
+        long_buf = io.BytesIO()
+        with wave.open(long_buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes(b"\x00\x00" * (16000 * 3))
+        try:
+            _decode_audio_16k(long_buf.getvalue(), max_seconds=1)
+            raise AssertionError("Expected duration limit ValueError")
+        except ValueError as exc:
+            assert "1-second limit" in str(exc)
+
+        # 0-frame WAV must fail cleanly with ValueError.
+        zero_buf = io.BytesIO()
+        with wave.open(zero_buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes(b"")
+        try:
+            _decode_audio_16k(zero_buf.getvalue())
+            raise AssertionError("Expected empty audio frames ValueError")
+        except ValueError as exc:
+            assert "no audible frames" in str(exc)
+
+        # Corrupt bytes via HTTP endpoint must return 400 cleanly.
+        with patch("backend.stt_engine.stt_engine._get_model", return_value=fake_model):
+            real_corrupt = client.post(
+                "/api/transcribe",
+                files={"file": ("broken.webm", b"not-audio", "audio/webm")},
+            )
+            assert real_corrupt.status_code == 400
 
     oversized = client.post(
         "/api/transcribe",
         files={"file": ("big.wav", b"0" * (MAX_AUDIO_BYTES + 1), "audio/wav")},
     )
     assert oversized.status_code == 413
-    print("[PASS] POST /api/transcribe (suffix allowlist, auto lang, 501 missing, corrupt 400, 413)")
+    print("[PASS] POST /api/transcribe (suffix, prompt, PyAV in-memory, duration, 501/503/400/413)")
 
 
 def main() -> None:
