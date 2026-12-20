@@ -84,6 +84,11 @@ const pagePlayer = new PagePlayer({
     } catch {
       // The popup is closed, which is the normal case.
     }
+    try {
+      await request(Target.BROWSER, 'quickReadState', state);
+    } catch {
+      // Quick-read bar is closed, which is the normal case.
+    }
   },
 });
 

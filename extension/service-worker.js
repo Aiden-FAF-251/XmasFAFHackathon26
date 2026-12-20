@@ -128,21 +128,101 @@ const inTurn = (capture) => (payload) => {
   return result;
 };
 
+const openQuickRead = async (tab) => {
+  const pageTab = await findPageTab(tab);
+  if (pageTab?.id == null) {
+    throw new ReaderError(ErrorCode.PROTECTED_PAGE, 'no active page tab');
+  }
+  await chrome.scripting.executeScript({ target: { tabId: pageTab.id }, files: ['quick-read.js'] });
+};
+
+let quickReadTabId = null;
+
 handleRequests(Target.BROWSER, {
   captureCurrent: inTurn(captureCurrent),
   captureNext: inTurn(captureNext),
   capturePicture: inTurn(capturePicture),
   showNotice,
   openReader: ensureReaderPage,
+  quickReadState: async (state) => {
+    if (quickReadTabId == null) return;
+    try {
+      await chrome.tabs.sendMessage(quickReadTabId, { quickReadState: state });
+    } catch {
+      quickReadTabId = null;
+    }
+  },
 });
 
-// Dedicated, strictly allowlisted bridge for the injected quick-ask Spotlight bar.
+// Dedicated, strictly allowlisted bridge for the injected Spotlight bars (Quick-Ask & Quick-Read).
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.id !== chrome.runtime.id || sender.tab?.id == null || typeof message?.quickAsk !== 'string') {
-    return false;
-  }
+  if (sender.id !== chrome.runtime.id || sender.tab?.id == null) return false;
   const tabId = sender.tab.id;
   const windowId = sender.tab.windowId;
+  if (typeof message?.quickRead === 'string') {
+    (async () => {
+      try {
+        if (message.quickRead === 'quick-read-open') {
+          await openQuickRead(sender.tab);
+          return { ok: true };
+        }
+        await ensureReaderPage();
+        if (message.quickRead === 'quick-read-start') {
+          quickReadTabId = tabId;
+          const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
+          const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
+          if (!blocks || blocks.length === 0) return { error: 'Nu am găsit text de citit pe această pagină.' };
+          const settings = await loadSettings();
+          await request(Target.READER, 'player-open', {
+            page: {
+              key: `${tabId} ${withoutFragment(page.url)}`,
+              tabId,
+              title: page.title,
+              selection: page.selection,
+              blocks: blocks.map((b) => (b.type === 'text' ? { ...b, text: b.text.slice(0, 500_000) } : b)),
+            },
+            options: { speed: settings.rate || 1, filterBadWords: settings.filterBadWords ?? true, settings },
+          });
+          return { ok: true, state: await request(Target.READER, 'player-state') };
+        }
+        if (message.quickRead === 'quick-read-play') {
+          await request(Target.READER, 'player-play');
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-pause') {
+          await request(Target.READER, 'player-pause');
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-prev') {
+          await request(Target.READER, 'player-previous');
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-next') {
+          await request(Target.READER, 'player-next');
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-speed') {
+          await request(Target.READER, 'player-speed', { speed: Number(message.speed) || 1 });
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-raw') {
+          await request(Target.READER, 'player-raw', { isRaw: Boolean(message.isRaw) });
+          return { ok: true };
+        }
+        if (message.quickRead === 'quick-read-stop') {
+          if (quickReadTabId === tabId) quickReadTabId = null;
+          await request(Target.READER, 'player-pause');
+          return { ok: true };
+        }
+        return { ok: false };
+      } catch (error) {
+        console.warn('Quick-read failed:', error);
+        return { error: 'Nu am putut porni citirea. Verifică serverul local.' };
+      }
+    })().then(respond);
+    return true;
+  }
+  if (typeof message?.quickAsk !== 'string') return false;
   (async () => {
     try {
       if (message.quickAsk === 'quick-ask-open') {
