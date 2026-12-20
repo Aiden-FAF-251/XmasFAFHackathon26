@@ -16,6 +16,10 @@ The toolbar button opens a player that reads the whole page, or only the selecte
 
 You can skip between sentences, change the speed, filter bad words, ask a question about the page, and compare the result with the uncorrected voice. Reading goes on when the popup closes.
 
+## PDF files
+
+Choose "Deschide cititor PDF" in the popup, then pick a file from the computer. The page shows the chapters and how many pages are left, and reads on from page to page. The file never leaves the computer. Scanned PDFs have no text to read, and the page says so.
+
 ## Shortcuts
 
 On a Mac keyboard, Alt is the Option key.
@@ -31,12 +35,13 @@ You can change them under Keyboard shortcuts on the browser's extensions page.
 
 ## Setup
 
-1. **Start a model server.** Install [LM Studio](https://lmstudio.ai), download a model that can see images, such as `google/gemma-4-e4b`, and start the local server. The extension finds it at `http://localhost:1234`.
-2. **Check that the computer has a voice.** Windows and macOS include voices. Online voices are never used, because they send the text to another computer. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
-3. **Load the extension.** Open the browser's extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or `opera://extensions`), turn on Developer mode, choose Load unpacked, and pick the `extension` folder.
-4. Open a web page and press Alt+Shift+N.
+1. **Start the local server** with `./start.sh` (or `start.bat` on Windows). It corrects and speaks Romanian text.
+2. **Start a model server.** Install [LM Studio](https://lmstudio.ai), download a model that can see images, such as `google/gemma-4-e4b`, and start the local server. The extension finds it at `http://localhost:1234`.
+3. **Check that the computer has a voice,** for other languages and as a backup. Windows and macOS include voices. Online voices are never used, because they send the text to another computer. On Linux, install `speech-dispatcher` and a voice such as `espeak-ng` with your package manager. Some browsers on Linux must also be started with `--enable-speech-dispatcher`.
+4. **Load the extension.** Open the browser's extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or `opera://extensions`), turn on Developer mode, choose Load unpacked, and pick the `extension` folder.
+5. Open a web page and press Alt+Shift+N.
 
-The server address, model, voice and speech rate are in the extension's options. To see the text as well, choose Show text in a window there. It is never added to the web page, where the page's own scripts could read it.
+The server address, model, voice and speech rate are in the extension's options. To see the text as well, choose Arată textul într-o fereastră there. It is never added to the web page, where the page's own scripts could read it.
 
 ### Using Ollama instead
 
@@ -51,14 +56,14 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 - Browsers do not let extensions read their own pages or the extension store.
 - Images can be described only while the browser window is not minimised or covered by another window, because browsers stop drawing it. Text is still read.
 - Reading to the end pauses after 30 parts, because some pages never end.
-- The reader's own short messages, such as "End of page", are in English. Descriptions use the language of the page.
+- The shortcuts read Romanian pages, and pages that name no language, with the Romanian voice of the local server. Other languages, and everything while that server is off, use the browser's own voice, which does not expand abbreviations.
 
 ## Testing on another system
 
 With the screen off or covered, and then again with the system's screen reader on (NVDA, VoiceOver or Orca):
 
 1. Each shortcut works and does not trigger something else. On Windows, check that Alt+Shift does not switch the keyboard layout.
-2. An article reads from top to bottom and ends with "End of page".
+2. An article reads from top to bottom and ends with "Sfârșitul paginii".
 3. Reading to the end can be paused, resumed and stopped.
 4. With the model server stopped, text is still read and the reader says it could not describe the images. Once it is started, Repeat describes them.
 5. On Linux without a voice, a notification appears.

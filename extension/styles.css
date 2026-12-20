@@ -401,6 +401,7 @@ body.popup .app {
 
 .pdf-bar {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding: 0.5rem 1rem;
@@ -409,14 +410,19 @@ body.popup .app {
 }
 
 .pdf-viewer {
-  flex: 1;
-  min-height: 45vh;
+  height: 50vh; /* the page scrolls inside, so the play buttons stay on screen */
   margin: 0 1rem;
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 1rem;
+}
+
+.pdf-viewer canvas {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .pdf-placeholder {

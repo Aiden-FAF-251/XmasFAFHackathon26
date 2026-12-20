@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cititor PDF RO</title>
     <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="pdf_reader.js"></script>
   </head>
   <body class="reader">
     <a class="skip-link" href="#reader-main">Sari la conținutul principal</a>
@@ -18,24 +19,26 @@
 
     <div class="reader-layout">
       <aside class="sidebar" aria-labelledby="chapters-title">
+        <label class="file-button" for="pdf-file">
+          Alege PDF local
+          <input class="sr-only" type="file" id="pdf-file" accept="application/pdf" />
+        </label>
+        <p class="hint">Fișierul rămâne pe calculator.</p>
+
         <h2 id="chapters-title">Cuprins</h2>
         <nav aria-label="Capitolele documentului">
           <ul class="chapter-list" id="chapter-list">
             <li class="empty">Încarcă un PDF pentru a vedea capitolele.</li>
           </ul>
         </nav>
-
-        <label class="file-button" for="pdf-file">
-          Alege PDF local
-          <input class="sr-only" type="file" id="pdf-file" accept="application/pdf" />
-        </label>
-        <p class="hint">Fișierul rămâne pe calculator.</p>
       </aside>
 
       <main class="reader-main" id="reader-main">
         <div class="pdf-bar">
+          <button type="button" id="btn-page-prev" disabled>Pagina precedentă</button>
           <span id="page-info">Pagina 0 din 0</span>
           <span id="pages-left">0 pagini rămase</span>
+          <button type="button" id="btn-page-next" disabled>Pagina următoare</button>
         </div>
 
         <section class="pdf-viewer" id="pdf-viewer" aria-label="Pagina PDF" tabindex="0">
@@ -55,6 +58,10 @@
               Următor <span aria-hidden="true">▶</span>
             </button>
           </div>
+
+          <button type="button" id="btn-raw" class="btn-raw" aria-pressed="false">
+            Compară: voce fără corectare
+          </button>
 
           <div class="field-row">
             <label for="speed">Viteză</label>
