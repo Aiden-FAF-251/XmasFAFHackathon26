@@ -1,6 +1,6 @@
 // The question form that the popup and the PDF reader share. Both use the same element ids.
 import { withoutMarkdown } from './answer-text.js';
-import { askQuestion, transcribeAudio } from './backend-client.js';
+import { askQuestion, prepareText, transcribeAudio } from './backend-client.js';
 import { beep, isMicrophoneAllowed, openMicrophone, startRecording } from './microphone.js';
 import { announceSpeaking } from './one-voice.js';
 import { byId, errorText } from './player-view.js';
@@ -92,7 +92,16 @@ const answerQuestion = async (context, question, page) => {
   showProgress('');
   try {
     const reply = await askQuestion(context.text, question, context.imageBase64 ?? null);
-    const answer = withoutMarkdown(reply.answer);
+    const plain = withoutMarkdown(reply.answer);
+    const filterBadWords = byId('bad-words-toggle')?.checked ?? true;
+    let answer = plain;
+    try {
+      const chunks = await prepareText(plain, { filterBadWords });
+      const normalized = chunks.map((chunk) => chunk.normalized).filter(Boolean).join(' ');
+      if (normalized) answer = normalized;
+    } catch {
+      // Fall back to plain answer if /api/prepare is unavailable.
+    }
     showAnswer(pendingBubble, answer, reply, context.note, page);
     return answer;
   } catch (error) {
