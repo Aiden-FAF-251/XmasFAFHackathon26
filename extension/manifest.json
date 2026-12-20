@@ -12,7 +12,7 @@
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
     "quick-ask": {
-      "suggested_key": { "default": "Alt+Shift+Q" },
+      "suggested_key": { "default": "Alt+Q" },
       "description": "Deschide bara rapidă de întrebări (text și voce)"
     },
     "read-next": {
