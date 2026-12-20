@@ -27,7 +27,7 @@ const answerQuestion = async (context, question) => {
   showProgress('Caut răspunsul…');
   byId('qa-answer').textContent = '';
   byId('qa-meta').textContent = '';
-  const reply = await askQuestion(context.text, question, showProgress);
+  const reply = await askQuestion(context.text, question, showProgress, context.imageBase64 ?? null);
   const plain = withoutMarkdown(reply.answer);
   const filterBadWords = !!byId('bad-words-toggle')?.checked;
   let answer = plain;

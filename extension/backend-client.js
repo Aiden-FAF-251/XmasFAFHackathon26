@@ -98,11 +98,17 @@ export async function reduceDocument(text, question, ask, progress) {
   return text;
 }
 
-export const askQuestion = async (pageText, question, progress) => {
-  const ask=(text,q)=>post('/api/ask',{page_text:text,question:q},ASK_TIMEOUT_MS,readJson);
-  const context=await reduceDocument(pageText,question,ask,progress);
+export const askQuestion = async (pageText, question, progressOrImage = null, imageBase64 = null) => {
+  const progress = typeof progressOrImage === 'function' ? progressOrImage : null;
+  const img = typeof progressOrImage === 'string' ? progressOrImage : imageBase64;
+  const ask = (text, q, withImg = null) => {
+    const body = { page_text: text, question: q };
+    if (withImg) body.image_base64 = withImg;
+    return post('/api/ask', body, ASK_TIMEOUT_MS, readJson);
+  };
+  const context = await reduceDocument(pageText, question, ask, progress);
   progress?.('Pregătesc răspunsul…');
-  return ask(context,question);
+  return ask(context, question, img);
 };
 
 /** @param {Blob} audio a spoken question @returns {Promise<string>} its text, '' if nothing was said */

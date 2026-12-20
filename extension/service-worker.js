@@ -44,8 +44,47 @@ const findPageTab = async (tab) => {
   }
 };
 
+const openQuickAsk = async (tab) => {
+  const pageTab = await findPageTab(tab);
+  if (pageTab?.id == null) {
+    throw new ReaderError(ErrorCode.PROTECTED_PAGE, 'no active page tab');
+  }
+  await chrome.scripting.executeScript({ target: { tabId: pageTab.id }, files: ['quick-ask.js'] });
+};
+
+const collectTabContext = async (tabId, windowId) => {
+  const [{ result: page }] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageText });
+  const mainLen = page.text?.length || 0;
+  const visibleLen = page.visibleText?.length || 0;
+  const rawBody = mainLen >= 200 && mainLen >= visibleLen * 0.6 ? page.text : page.visibleText || page.text || '';
+  const header = [
+    page.title ? `Titlul paginii: ${page.title}` : '',
+    page.url ? `Adresa paginii: ${withoutFragment(page.url)}` : '',
+    page.metaDescription ? `Descriere site: ${page.metaDescription}` : '',
+    page.headings?.length ? `Secțiuni principale: ${page.headings.join(' | ')}` : '',
+    page.imageAlts?.length ? `Imagini pe pagină: ${page.imageAlts.join(' | ')}` : '',
+    page.selection ? `Text selectat de utilizator:\n${page.selection}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  let imageBase64 = null;
+  if (!page.hasPassword && chrome.tabs?.captureVisibleTab) {
+    try {
+      const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 60 });
+      if (dataUrl && dataUrl.length <= 4_000_000) imageBase64 = dataUrl;
+    } catch {
+      // Text context alone still works if screenshot capture is unavailable.
+    }
+  }
+  return { header, rawBody, imageBase64 };
+};
+
 const sendCommand = async (command, tab) => {
   try {
+    if (command === 'quick-ask') {
+      await openQuickAsk(tab);
+      return;
+    }
     const pageTab = await findPageTab(tab);
     if (NEEDS_TAB.has(command) && pageTab?.id == null) {
       throw new ReaderError(ErrorCode.PROTECTED_PAGE, 'no active page tab');

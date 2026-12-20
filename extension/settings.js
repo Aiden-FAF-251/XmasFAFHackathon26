@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   voiceName: '', // empty: pick a system voice that matches the text
   rate: 1, // for every voice, in the popup and with the shortcuts
   filterBadWords: true,
+  compactMode: false, // true collapses the popup to the compact player header
 });
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);

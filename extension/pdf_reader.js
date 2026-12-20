@@ -39,10 +39,13 @@ const player = new PagePlayer({
   },
 });
 
+let questions = null;
+
 const answerPlayer = new PagePlayer({
   prepare: prepareText,
   speak: speakText,
   onChange: ({ status, error }) => {
+    questions?.setSpeaking(answerPlayer.isActive);
     if (status === 'error') showError(error);
   },
 });
@@ -195,7 +198,12 @@ byId('btn-next').addEventListener('click', () => skip(1));
 byId('btn-raw').addEventListener('click', () => player.setRaw(!state.isRaw));
 byId('btn-page-prev').addEventListener('click', () => turnPage(-1));
 byId('btn-page-next').addEventListener('click', () => turnPage(1));
-connectQuestions({ readContext, pauseReading: pauseAll, speak: speakAnswer });
+questions = connectQuestions({
+  readContext,
+  pauseReading: pauseAll,
+  speak: speakAnswer,
+  stopSpeaking: () => answerPlayer.pause(),
+});
 onOtherPageSpeaking(pauseAll);
 
 await connectOptions({

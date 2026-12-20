@@ -91,7 +91,12 @@ const pagePlayer = new PagePlayer({
 const answerPlayer = new PagePlayer({
   prepare: prepareText,
   speak: speakText,
-  onChange: ({ status, error }) => {
+  onChange: async ({ status, error }) => {
+    try {
+      await request(Target.POPUP, 'showAnswerState', { active: answerPlayer.isActive });
+    } catch {
+      // The popup is closed, which is the normal case.
+    }
     if (status !== 'error') return;
     console.error('Answer not spoken:', error);
     showNotice(messages.answerNotSpoken);
@@ -160,7 +165,7 @@ const expandText = async (text) => {
 const runQuickAsk = async (context, question) => {
   const expandedBody = await expandText((context?.rawBody || '').slice(0, MAX_QA_CONTEXT));
   const fullText = [context?.header || '', expandedBody].filter(Boolean).join('\n\n').slice(0, MAX_QA_CONTEXT);
-  const reply = await askQuestion(fullText, question);
+  const reply = await askQuestion(fullText, question, context?.imageBase64 ?? null);
   const plain = withoutMarkdown(reply.answer);
   const answer = await expandText(plain);
   pagePlayer.pause();
@@ -190,6 +195,7 @@ handleRequests(Target.READER, {
   'speak-answer': speaking(({ text, options }) => {
     answerPlayer.open({ key: 'answer', selection: '', blocks: [{ type: 'text', text }] }, { ...options, isRaw: false });
   }, pagePlayer),
+  'stop-answer': () => answerPlayer.pause(),
   'player-pause': () => pagePlayer.pause(),
   'player-speed': ({ speed }) => {
     pagePlayer.setSpeed(speed);
@@ -201,6 +207,35 @@ handleRequests(Target.READER, {
     answerPlayer.setFilterBadWords(filterBadWords);
   },
   'stop-answer': () => answerPlayer.pause(),
+  'quick-ask-answer': ({ context, question }) => runQuickAsk(context, question),
+  'quick-ask-voice-start': async () => {
+    if (!(await isMicrophoneAllowed())) return { ok: false, needsPermission: true };
+    pagePlayer.pause();
+    answerPlayer.pause();
+    session.interrupt();
+    announceSpeaking();
+    const stream = await openMicrophone();
+    await beep(880);
+    quickRecording = startRecording(stream);
+    return { ok: true };
+  },
+  'quick-ask-voice-stop': async ({ context }) => {
+    if (!quickRecording) return { ok: false, error: 'Nu există o înregistrare activă.' };
+    const rec = quickRecording;
+    quickRecording = null;
+    rec.stop();
+    const audio = await rec.finished;
+    beep(440);
+    const question = await transcribeAudio(audio);
+    if (!question) return { ok: false, error: 'Nu am auzit nicio întrebare. Încearcă din nou.' };
+    return runQuickAsk(context, question);
+  },
+  'quick-ask-voice-cancel': () => {
+    if (quickRecording) {
+      quickRecording.stop();
+      quickRecording = null;
+    }
+  },
   'quick-ask-answer': ({ context, question }) => runQuickAsk(context, question),
   'quick-ask-voice-start': async () => {
     if (!(await isMicrophoneAllowed())) return { ok: false, needsPermission: true };
