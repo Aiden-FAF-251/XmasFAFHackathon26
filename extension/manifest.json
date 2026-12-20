@@ -11,6 +11,10 @@
   "action": { "default_title": "Deschide Cititor RO", "default_popup": "popup.html" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
+    "quick-ask": {
+      "suggested_key": { "default": "Alt+Shift+Q" },
+      "description": "Deschide bara rapidă de întrebări (text și voce)"
+    },
     "read-next": {
       "suggested_key": { "default": "Alt+Shift+N" },
       "description": "Citește această parte a paginii sau partea următoare"
@@ -19,7 +23,7 @@
       "suggested_key": { "default": "Alt+Shift+A" },
       "description": "Citește până la sfârșit, pune pauză sau continuă"
     },
-    "repeat": { "suggested_key": { "default": "Alt+Shift+R" }, "description": "Repetă ultima parte" },
+    "repeat": { "description": "Repetă ultima parte" },
     "stop": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Oprește citirea" }
   }
 }
