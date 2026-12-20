@@ -1,4 +1,3 @@
-import { transcribeAudio } from './backend-client.js';
 import { readPageText } from './content.js';
 import { withoutFragment } from './page-address.js';
 import {
@@ -94,26 +93,6 @@ connectQuestions({
   readContext,
   pauseReading: () => {}, // the offscreen page pauses when it is told that others need silence
   speak: (text) => tellPlayer('speak-answer', { text, options: readOptions() }),
-});
-byId('question-file').addEventListener('change', async ({target}) => {
-  const file = target.files[0];
-  if (!file) return;
-  const status = byId('question-status');
-  target.value = '';
-  if (file.size > 25 * 1024 * 1024) {
-    status.textContent = 'Fișierul depășește 25 MB.';
-    return;
-  }
-  target.disabled = true;
-  status.textContent = 'Transcriu întrebarea local…';
-  try {
-    const text = await transcribeAudio(file);
-    if (text) byId('qa-question').value = text;
-    status.textContent = text ? 'Verifică întrebarea și apasă Întreabă.' : 'Nu am detectat voce.';
-    byId('qa-question').focus();
-  } catch {
-    status.textContent = 'Verifică fișierul audio, durata și disponibilitatea modelului Whisper.';
-  } finally { target.disabled = false; }
 });
 handleRequests(Target.POPUP, { showState });
 
