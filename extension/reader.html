@@ -41,15 +41,9 @@
 
       <section class="card" aria-label="Controlul citirii">
         <div class="transport">
-          <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">
-            <span aria-hidden="true">◀</span> Anterior
-          </button>
-          <button type="button" id="btn-play" class="primary" autofocus>
-            <span aria-hidden="true">▶</span> Citește
-          </button>
-          <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">
-            Următor <span aria-hidden="true">▶</span>
-          </button>
+          <button type="button" id="btn-prev" aria-label="Anterior: propoziția precedentă">Anterior</button>
+          <button type="button" id="btn-play" class="primary" autofocus>Citește</button>
+          <button type="button" id="btn-next" aria-label="Următor: propoziția următoare">Următor</button>
         </div>
 
         <button type="button" id="btn-raw" class="btn-raw" aria-pressed="false">
@@ -85,10 +79,8 @@
             id="qa-question"
             rows="2"
             required
-            aria-describedby="qa-hint"
             placeholder="Ex.: Rezumă în 3 puncte"
           ></textarea>
-          <p class="hint" id="qa-hint">Ex.: Rezumă în 3 puncte</p>
           <button type="submit" id="qa-submit">Întreabă</button>
           <button type="button" id="btn-voice" aria-describedby="voice-hint">Întreabă cu vocea</button>
           <p class="hint" id="voice-hint">Vorbește după semnalul sonor, apoi apasă din nou.</p>
