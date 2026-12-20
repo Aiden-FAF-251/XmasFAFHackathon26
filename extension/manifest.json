@@ -8,6 +8,13 @@
   "permissions": ["activeTab", "scripting", "storage", "offscreen", "notifications"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "service-worker.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*", "file:///*"],
+      "js": ["shortcut-listener.js"],
+      "run_at": "document_start"
+    }
+  ],
   "action": { "default_title": "Deschide Cititor RO", "default_popup": "popup.html" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
