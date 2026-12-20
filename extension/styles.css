@@ -192,6 +192,21 @@ button.primary:hover {
   color: inherit;
 }
 
+.corrections {
+  margin-top: 8px;
+}
+
+.corrections summary {
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+/* Corrected words are highlighted only while the listener looks at the corrections. */
+.card:has(.corrections:not([open])) .chunk-text mark {
+  background: none;
+  color: inherit;
+}
+
 .changes-list {
   display: grid;
   gap: 0.35rem;

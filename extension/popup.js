@@ -12,6 +12,7 @@ import {
   showPlayerState,
 } from './player-view.js';
 import { Target, handleRequests, request } from './protocol.js';
+import { loadSettings } from './settings.js';
 
 const MAX_TEXT_LENGTH = 500_000; // the server accepts no more
 
@@ -35,12 +36,12 @@ const tellPlayer = async (type, payload) => {
   }
 };
 
-/** @returns {Promise<{key: string, selection: string, text: string} | null>} null if not readable */
+/** @returns {Promise<object | null>} what readPageText returns, with the tab; null if not readable */
 const readPage = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   try {
     const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPageText });
-    return { ...result, key: `${tab.id} ${withoutFragment(result.url)}` };
+    return { ...result, tabId: tab.id, key: `${tab.id} ${withoutFragment(result.url)}` };
   } catch (error) {
     console.warn('Page not readable:', error);
     showError('protected-page');
@@ -60,14 +61,22 @@ const playOrPause = async () => {
     await tellPlayer('player-play');
     return;
   }
-  const text = (page.selection || page.text).slice(0, MAX_TEXT_LENGTH);
-  if (!text) {
+  const blocks = page.selection ? [{ type: 'text', text: page.selection }] : page.blocks;
+  if (blocks.length === 0) {
     showError('no-text');
     return;
   }
   await tellPlayer('player-open', {
-    page: { key: page.key, selection: page.selection, text },
-    options: readOptions(),
+    page: {
+      key: page.key,
+      tabId: page.tabId,
+      title: page.title,
+      selection: page.selection,
+      blocks: blocks.map((block) =>
+        block.type === 'text' ? { ...block, text: block.text.slice(0, MAX_TEXT_LENGTH) } : block,
+      ),
+    },
+    options: { ...readOptions(), settings: await loadSettings() },
   });
 };
 

@@ -2,7 +2,7 @@ import { ErrorCode, ReaderError, errorCodeOf } from './errors.js';
 import { errorMessage } from './messages.js';
 import { Target, handleRequests, request } from './protocol.js';
 import { loadSettings } from './settings.js';
-import { captureCurrent, captureNext } from './tab-capturer.js';
+import { captureCurrent, captureNext, capturePicture } from './tab-capturer.js';
 
 const READER_PAGE = 'offscreen.html';
 
@@ -67,4 +67,20 @@ const showNotice = ({ message }) =>
   });
 
 chrome.commands.onCommand.addListener(sendCommand);
-handleRequests(Target.BROWSER, { captureCurrent, captureNext, showNotice, openReader: ensureReaderPage });
+
+let lastCapture = Promise.resolve();
+
+/** Captures scroll the page, so the popup's and the shortcuts' must not run at the same time. */
+const inTurn = (capture) => (payload) => {
+  const result = lastCapture.then(() => capture(payload));
+  lastCapture = result.catch(() => {}); // the next one starts even if this one fails
+  return result;
+};
+
+handleRequests(Target.BROWSER, {
+  captureCurrent: inTurn(captureCurrent),
+  captureNext: inTurn(captureNext),
+  capturePicture: inTurn(capturePicture),
+  showNotice,
+  openReader: ensureReaderPage,
+});

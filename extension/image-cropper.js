@@ -1,9 +1,52 @@
 const MAX_SIDE = 1600; // text stays legible, and slower computers have less to process
+const MAX_TRIM = 0.1; // of the height, which is how much the slices of a tall picture overlap
+
+/** A blank row has the same colour from left to right, so no text crosses it. */
+const isBlankRow = (pixels, width, y) => {
+  const start = y * width;
+  for (let x = 1; x < width; x += 1) {
+    if (pixels[start + x] !== pixels[start]) return false;
+  }
+  return true;
+};
+
+/**
+ * Finds the rows to keep, so that no line of text is cut in half: the model misreads such lines. The
+ * line is whole in the slice before or after. Photos have no blank rows and stay as they are.
+ * @returns {{top: number, bottom: number}}
+ */
+export const findWholeLines = (pixels, width, height, { isCutAbove, isCutBelow }) => {
+  const limit = Math.floor(height * MAX_TRIM);
+  let top = 0;
+  let bottom = height;
+  if (isCutAbove) {
+    while (top < limit && !isBlankRow(pixels, width, top)) top += 1;
+    if (top === limit) top = 0;
+  }
+  if (isCutBelow) {
+    while (bottom > height - limit && !isBlankRow(pixels, width, bottom - 1)) bottom -= 1;
+    if (bottom === height - limit) bottom = height;
+  }
+  return { top, bottom };
+};
+
+/** @returns {OffscreenCanvas} the same canvas if there is nothing to trim */
+const trimCutLines = (canvas, context, rect) => {
+  if (!rect.isCutAbove && !rect.isCutBelow) return canvas;
+  const { width, height } = canvas;
+  const pixels = new Uint32Array(context.getImageData(0, 0, width, height).data.buffer); // one number per pixel
+  const { top, bottom } = findWholeLines(pixels, width, height, rect);
+  if (bottom - top === height) return canvas;
+  const trimmed = new OffscreenCanvas(width, bottom - top);
+  trimmed.getContext('2d').drawImage(canvas, 0, -top);
+  return trimmed;
+};
 
 /**
  * Cuts multiple images out of a single screenshot, decoding it once and shrinking large crops.
  * @param {string} screenshotUrl
- * @param {Array<{left: number, top: number, right: number, bottom: number}>} rects in page pixels
+ * @param {Array<{left: number, top: number, right: number, bottom: number, isCutAbove?: boolean,
+ *   isCutBelow?: boolean}>} rects in page pixels; isCut... means the picture goes on there
  * @param {number} viewportWidth in page pixels; a screenshot often has more pixels than the page
  * @returns {Promise<string[]>} data URLs ('' for empty/out-of-bounds crops)
  */
@@ -32,7 +75,8 @@ export const cropImages = async (screenshotUrl, rects, viewportWidth) => {
       const context = canvas.getContext('2d');
       context.imageSmoothingQuality = 'high';
       context.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      results.push(await toDataUrl(await canvas.convertToBlob({ type: 'image/png' })));
+      const whole = trimCutLines(canvas, context, rect);
+      results.push(await toDataUrl(await whole.convertToBlob({ type: 'image/png' })));
     }
     return results;
   } finally {

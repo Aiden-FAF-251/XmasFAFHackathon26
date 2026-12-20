@@ -173,3 +173,33 @@ test('does nothing without text, and stop forgets the text', async () => {
   player.stop();
   assert.deepEqual([player.state.status, player.state.total], ['idle', 0]);
 });
+
+test('fills in unknown sentences early and stays at the same sentence', async () => {
+  const { player, asked } = setUp();
+  let expandCount = 0;
+  const unknown = {
+    ...sentence(1),
+    expand: async () => {
+      expandCount += 1;
+      return [sentence(11), sentence(12)];
+    },
+  };
+  player.load([sentence(0), unknown, sentence(2)]);
+  await player.play();
+  await settle();
+  assert.deepEqual([player.state.index, player.state.total, expandCount], [0, 4, 1]);
+  await player.next();
+  assert.equal(player.state.chunk.normalized, 'ai 11');
+  assert.ok(!asked.includes('ai 1'));
+});
+
+test('a pause while a sentence is being filled in keeps it silent', async () => {
+  const { player, audio } = setUp();
+  const reply = Promise.withResolvers();
+  player.load([{ ...sentence(0), expand: () => reply.promise }]);
+  const started = player.play();
+  player.pause();
+  reply.resolve([sentence(5)]);
+  await started;
+  assert.deepEqual([player.state.status, audio.log.includes('play')], ['paused', false]);
+});

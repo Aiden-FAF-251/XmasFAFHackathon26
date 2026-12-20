@@ -12,9 +12,11 @@ It is built for Windows, macOS and Linux, in Chrome, Edge, Brave and Opera (vers
 
 ## Reading in Romanian
 
-The toolbar button opens a player that reads the whole page, or only the selected text, with a Romanian voice. It says abbreviations, numbers and dates as words, and shows what it changed. It needs the local server: run `./start.sh` (or `start.bat` on Windows) first.
+The toolbar button opens a player that reads the whole page with its pictures, or only the selected text, with a Romanian voice. It says abbreviations, numbers and dates as words, and lists what it changed under "Ce s-a schimbat". The voice is Piper's Mihai (`ro_RO-mihai-medium`). It needs the local server: run `./start.sh` (or `start.bat` on Windows) first.
 
 You can skip between sentences, change the speed, filter bad words, ask a question about the page, and compare the result with the uncorrected voice. Reading goes on when the popup closes.
+
+Before each picture it says "Aici este o imagine.", then reads the text in the picture or describes it. This needs the model server. The picture is cut out of a screenshot, so the page scrolls to it for a moment and back, and its tab must stay in front. Otherwise the player says that it could not describe the picture and reads on.
 
 ## PDF files
 
@@ -50,6 +52,7 @@ This has not been tested. Set the server address to `http://localhost:11434` and
 ## Limits
 
 - Page text is exact, but the model can describe an image wrongly or misread text inside one. It gets the page title and the image's label to help. Do not rely on descriptions alone for payments, medical or legal matters.
+- The popup reads at most the first 8 parts of a very tall picture, and questions about the page use only its text, not its pictures.
 - Images smaller than 100 by 60 pixels, background images, and the contents of form fields are skipped.
 - Tables are read cell by cell.
 - It describes pages but does not click or type, so it works alongside a screen reader and does not replace one. Both may talk at once.

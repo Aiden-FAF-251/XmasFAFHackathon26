@@ -71,7 +71,8 @@ const readFrom = async (firstPage, heading = '') => {
     if (!text) continue;
     showPage(number);
     const start = Math.max(heading ? text.indexOf(heading) : 0, 0);
-    await player.open({ key: pageKey(number), selection: '', text: text.slice(start) }, readOptions());
+    const blocks = [{ type: 'text', text: text.slice(start) }];
+    await player.open({ key: pageKey(number), selection: '', blocks }, readOptions());
     return;
   }
   const isWholeFile = firstPage === 1;

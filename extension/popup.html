@@ -23,20 +23,20 @@
           <span class="counter" id="chunk-progress">0 / 0</span>
         </div>
 
-        <h3 class="label">Text original</h3>
-        <p class="chunk-text muted" id="chunk-original">
-          Selectează un text pe pagină sau deschide un PDF pentru a începe.
-        </p>
-
-        <h3 class="label">Text pentru citire</h3>
         <p class="chunk-text" id="chunk-normalized">
-          Aici va apărea propoziția normalizată, gata de citit cu vocea locală.
+          Apasă Citește pentru a asculta pagina sau textul selectat.
         </p>
 
-        <h3 class="label">Ce s-a schimbat</h3>
-        <ul class="changes-list" id="changes-list">
-          <li class="empty">Nicio schimbare până acum.</li>
-        </ul>
+        <!-- Closed at first: a listener does not need it, but it shows what our correction does. -->
+        <details class="corrections">
+          <summary>Ce s-a schimbat</summary>
+          <h3 class="label">Text original</h3>
+          <p class="chunk-text muted" id="chunk-original">Nicio propoziție încărcată.</p>
+          <h3 class="label">Schimbări</h3>
+          <ul class="changes-list" id="changes-list">
+            <li class="empty">Nicio schimbare până acum.</li>
+          </ul>
+        </details>
       </section>
 
       <section class="card" aria-label="Controlul citirii">

@@ -1,5 +1,6 @@
 import { BackendError } from './backend-client.js';
 
+const EXPAND_AHEAD = 5; // sentences; a description takes the model several seconds
 const EMPTY_WAV_BYTES = 44; // only the file header: the sentence had nothing to pronounce, such as "---"
 
 /**
@@ -48,12 +49,13 @@ export class Player {
 
   /**
    * Replaces the text. Does not start reading.
-   * @param {object[]} chunks from /api/prepare
+   * @param {object[]} chunks from /api/prepare. One with an expand function stands for sentences that
+   *   are not known yet, and is replaced by what expand returns (at least one sentence).
    * @param {number} [index] the sentence to start from
    */
   load(chunks, index = 0) {
     this.stop();
-    this.#chunks = chunks;
+    this.#chunks = [...chunks];
     this.#index = Math.max(Math.min(index, chunks.length - 1), 0);
     if (chunks.length > 0) this.#setStatus('paused');
   }
@@ -135,6 +137,9 @@ export class Player {
     this.#setStatus('loading');
     let blob;
     try {
+      const chunk = this.#chunks[this.#index];
+      if (chunk.expand) await this.#expand(chunk);
+      if (turn !== this.#turn) return;
       blob = await this.#download(this.#index);
     } catch (error) {
       if (turn === this.#turn) this.#fail(error);
@@ -160,6 +165,16 @@ export class Player {
     }
   }
 
+  /** Puts the real sentences in place of one that stood for them, and stays at the same sentence. */
+  async #expand(chunk) {
+    const sentences = await chunk.expand();
+    const index = this.#chunks.indexOf(chunk);
+    if (index < 0) return; // done already, or other text was loaded
+    this.#chunks.splice(index, 1, ...sentences);
+    if (index < this.#index) this.#index += sentences.length - 1;
+    this.#onChange(this.state);
+  }
+
   #textAt(index) {
     const chunk = this.#chunks[index];
     return this.#isRaw ? chunk.original : chunk.normalized;
@@ -181,7 +196,10 @@ export class Player {
   /** Asks for the next sentence early, so there is no gap, and drops the audio already heard. */
   #prepareNext() {
     const wanted = [this.#textAt(this.#index)];
-    if (this.#index < this.#chunks.length - 1) {
+    const ahead = this.#chunks.slice(this.#index + 1, this.#index + 1 + EXPAND_AHEAD);
+    const unknown = ahead.find(({ expand }) => expand);
+    if (unknown) this.#expand(unknown).catch(() => {}); // tried again when its turn comes
+    if (ahead.length > 0 && !ahead[0].expand) {
       wanted.push(this.#textAt(this.#index + 1));
       this.#download(this.#index + 1);
     }

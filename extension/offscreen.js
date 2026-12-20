@@ -1,5 +1,5 @@
 import { prepareText, speakText } from './backend-client.js';
-import { cropImages } from './image-cropper.js';
+import { cropImage, cropImages } from './image-cropper.js';
 import { announceSpeaking, onOtherPageSpeaking } from './one-voice.js';
 import { PagePlayer } from './page-player.js';
 import { Target, handleRequests, request } from './protocol.js';
@@ -27,9 +27,27 @@ const captureWith = (type) => async (payload) => {
   return { ...capture, blocks };
 };
 
+const visionClient = new VisionClient({ getSettings });
+
+/** Describes one picture of the page that the popup is reading. */
+const describePicture = async (picture, { tabId, title }, signal) => {
+  const { screenshotUrl, rect, viewportWidth } = await request(Target.BROWSER, 'capturePicture', { tabId, picture });
+  signal.throwIfAborted();
+  const imageUrl = await cropImage(
+    screenshotUrl,
+    { ...rect, isCutAbove: picture.top > 0, isCutBelow: picture.hasMore },
+    viewportWidth,
+  );
+  // Always in Romanian, because the popup always uses the Romanian voice.
+  const image = { imageUrl, label: picture.label, pageTitle: title, language: 'ro' };
+  let description = '';
+  for await (const text of visionClient.describe(image, signal)) description += text;
+  return description;
+};
+
 const session = new ReadingSession({
   pages: { captureCurrent: captureWith('captureCurrent'), captureNext: captureWith('captureNext') },
-  describer: new VisionClient({ getSettings }),
+  describer: visionClient,
   voice: new RomanianVoice({
     prepare: prepareText,
     speak: speakText,
@@ -55,6 +73,7 @@ const session = new ReadingSession({
 const pagePlayer = new PagePlayer({
   prepare: prepareText,
   speak: speakText,
+  describe: describePicture,
   onChange: async (state) => {
     try {
       await request(Target.POPUP, 'showState', state);
@@ -109,7 +128,10 @@ handleRequests(Target.READER, {
   repeat: command(() => session.repeat()),
   stop: command(() => session.stop()),
   'player-state': () => pagePlayer.state,
-  'player-open': speaking(({ page, options }) => pagePlayer.open(page, options)),
+  'player-open': speaking(({ page, options }) => {
+    settings = options.settings;
+    pagePlayer.open(page, options);
+  }),
   'player-play': speaking(() => pagePlayer.play()),
   'player-next': speaking(() => pagePlayer.next()),
   'player-previous': speaking(() => pagePlayer.previous()),

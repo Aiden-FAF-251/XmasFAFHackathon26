@@ -6,6 +6,7 @@ export const messages = Object.freeze({
   endOfPage: 'Sfârșitul paginii.',
   stopped: 'Oprit.',
   nothingNew: 'Aici nu este nimic nou.',
+  image: 'Aici este o imagine.',
   imageFailed: 'Aici este o imagine pe care nu am putut să o descriu.',
   nothingToRepeat: 'Încă nu am ce repeta.',
   partLimit: (count) => `Am citit ${count} de părți și m-am oprit aici. Pornește din nou citirea până la sfârșit ca să continui.`,
@@ -21,6 +22,7 @@ const errorMessages = Object.freeze({
   [ErrorCode.NO_VISION_MODEL]: 'Serverul nu are un model care poate vedea imagini. Instalează unul, apoi încearcă din nou.',
   [ErrorCode.MODEL_TIMEOUT]: 'Modelul a răspuns prea greu. Încearcă din nou.',
   [ErrorCode.MODEL_FAILED]: 'Modelul nu a putut descrie această parte. Încearcă din nou.',
+  [ErrorCode.PICTURE_NOT_VISIBLE]: 'Ca să descriu imaginile, pagina trebuie să fie deschisă pe ecran.',
   [ErrorCode.NO_VOICE]: 'Nicio voce nu funcționează pe acest calculator. Pornește serverul local sau instalează o voce, apoi repornește browserul.',
   [ErrorCode.UNEXPECTED]: 'Ceva nu a mers bine. Încearcă din nou.',
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { ErrorCode } from '../extension/errors.js';
+import { COPY_PROMPT, KIND_PROMPT } from '../extension/prompt.js';
 import { VisionClient } from '../extension/vision-client.js';
 
 const event = (content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
@@ -24,6 +25,19 @@ test('joins the streamed reply, even when events are cut mid-line', async () => 
   const whole = event('Hello ') + event('there.') + 'data: [DONE]\n\n';
   const client = clientWith(() => stream(whole.slice(0, 20), whole.slice(20)));
   assert.equal(await describe(client), 'Hello there.');
+});
+
+test('copies a picture that is only text, and describes any other', async () => {
+  for (const [kind, isCopied] of [['Text.', true], ['chart', false], ['context', false]]) {
+    const prompts = [];
+    const client = clientWith((_, body) => {
+      const prompt = body.messages[0].content[0].text;
+      prompts.push(prompt);
+      return stream(event(prompt === KIND_PROMPT ? kind : 'reply'));
+    });
+    assert.equal(await describe(client), 'reply'); // the kind itself is never spoken
+    assert.deepEqual([prompts.length, prompts[1] === COPY_PROMPT], [2, isCopied]);
+  }
 });
 
 test('picks a loaded vision model when none is chosen', async () => {
@@ -52,7 +66,7 @@ test('retries without the reasoning option when the server rejects it', async ()
     return 'reasoning_effort' in body ? json({}, 400) : stream(event('ok'));
   });
   assert.equal(await describe(client), 'ok');
-  assert.equal(bodies.length, 2);
+  assert.equal(bodies.length, 4); // two questions, each asked twice
 });
 
 const failures = {

@@ -1,10 +1,11 @@
 import { ErrorCode, ReaderError } from './errors.js';
-import { buildPrompt } from './prompt.js';
+import { COPY_PROMPT, KIND_PROMPT, buildPrompt } from './prompt.js';
 import { parseLocalServerUrl } from './settings.js';
 
 const FIRST_REPLY_TIMEOUT_MS = 120_000; // the server may have to load the model first
 const NEXT_CHUNK_TIMEOUT_MS = 30_000;
 const LIST_TIMEOUT_MS = 10_000;
+const MAX_KIND_TOKENS = 10; // one word
 const MAX_REPLY_TOKENS = 1500; // enough for an image full of text
 
 /** Talks to a local server with an OpenAI-style API, such as LM Studio or Ollama. */
@@ -21,7 +22,7 @@ export class VisionClient {
   }
 
   /**
-   * Streams a description of one image.
+   * Streams the text of an image that is only text, or else a description of it.
    * @param {{imageUrl: string, label?: string, pageTitle?: string, language?: string}} image
    * @param {AbortSignal} signal
    * @returns {AsyncGenerator<string>}
@@ -30,26 +31,14 @@ export class VisionClient {
     const deadline = new Deadline(signal);
     try {
       deadline.restart(FIRST_REPLY_TIMEOUT_MS);
-      const body = {
-        model: await this.#resolveModel(deadline.signal),
-        stream: true,
-        temperature: 0, // copying text needs no variety
-        max_tokens: MAX_REPLY_TOKENS,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: buildPrompt(context) },
-              { type: 'image_url', image_url: { url: imageUrl } },
-            ],
-          },
-        ],
-      };
-      const response = await this.#requestReply(body, deadline.signal);
+      const model = await this.#resolveModel(deadline.signal);
+      let kind = '';
+      for await (const text of this.#ask({ model, imageUrl, prompt: KIND_PROMPT, maxTokens: MAX_KIND_TOKENS }, deadline)) {
+        kind += text;
+      }
+      const prompt = /^\W*text\b/iu.test(kind) ? COPY_PROMPT : buildPrompt(context);
       let hasText = false;
-      for await (const text of readReplyText(response.body)) {
-        if (!text) continue; // hidden reasoning must not keep the listener waiting forever
-        deadline.restart(NEXT_CHUNK_TIMEOUT_MS);
+      for await (const text of this.#ask({ model, imageUrl, prompt, maxTokens: MAX_REPLY_TOKENS }, deadline)) {
         hasText ||= text.trim() !== '';
         yield text;
       }
@@ -58,6 +47,27 @@ export class VisionClient {
       throw deadline.explain(error);
     } finally {
       deadline.clear();
+    }
+  }
+
+  /** Asks the model one thing about an image and yields its reply in pieces. */
+  async *#ask({ model, imageUrl, prompt, maxTokens }, deadline) {
+    const content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url: imageUrl } },
+    ];
+    const body = {
+      model,
+      stream: true,
+      temperature: 0, // copying text needs no variety
+      max_tokens: maxTokens,
+      messages: [{ role: 'user', content }],
+    };
+    const response = await this.#requestReply(body, deadline.signal);
+    for await (const text of readReplyText(response.body)) {
+      if (!text) continue; // hidden reasoning must not keep the listener waiting forever
+      deadline.restart(NEXT_CHUNK_TIMEOUT_MS);
+      yield text;
     }
   }
 

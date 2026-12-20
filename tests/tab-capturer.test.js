@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { ErrorCode } from '../extension/errors.js';
 import { readVisibleBlocks } from '../extension/page-text.js';
-import { captureCurrent, captureNext } from '../extension/tab-capturer.js';
+import { captureCurrent, captureNext, capturePicture } from '../extension/tab-capturer.js';
 
 const TAB = 7;
 let browser;
@@ -118,4 +118,35 @@ test('takes no screenshot of a window that is not being drawn, as it would show 
   browser.capture = () => assert.fail('took a screenshot');
   const { blocks, screenshotUrl } = await captureCurrent(TAB);
   assert.deepEqual({ blocks, screenshotUrl }, { blocks: browser.blocks, screenshotUrl: '' });
+});
+
+/** Answers capturePicture's page functions, and records their order. */
+const setUpPicture = ({ rect = { left: 0, top: 5, right: 9, bottom: 9 }, isDrawn = true } = {}) => {
+  const calls = [];
+  chrome.scripting.executeScript = async ({ func }) => {
+    calls.push(func.name);
+    return [{ result: { measurePicture: rect, preparePage: { isDrawn, viewportWidth: 1200 } }[func.name] }];
+  };
+  return calls;
+};
+const PICTURE = { tabId: TAB, picture: { id: 0, top: 0, height: 4 } };
+
+test('captures one picture, then puts the page back', async () => {
+  const calls = setUpPicture();
+  const rect = { left: 0, top: 5, right: 9, bottom: 9 };
+  assert.deepEqual(await capturePicture(PICTURE), { screenshotUrl: 'data:image', rect, viewportWidth: 1200 });
+  assert.deepEqual(calls, ['showPicture', 'preparePage', 'measurePicture', 'hidePicture']);
+});
+
+test('captures no picture that is gone, not drawn, or in a tab behind another', async () => {
+  for (const change of [{ rect: null }, { isDrawn: false }]) {
+    const calls = setUpPicture(change);
+    browser.capture = () => assert.fail('took a screenshot');
+    await assert.rejects(capturePicture(PICTURE), { code: ErrorCode.PICTURE_NOT_VISIBLE });
+    assert.equal(calls.at(-1), 'hidePicture');
+  }
+  browser.isActive = false;
+  const calls = setUpPicture();
+  await assert.rejects(capturePicture(PICTURE), { code: ErrorCode.PICTURE_NOT_VISIBLE });
+  assert.deepEqual(calls, []); // the page was not touched
 });

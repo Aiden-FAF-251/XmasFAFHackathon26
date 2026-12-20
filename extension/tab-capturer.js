@@ -2,6 +2,7 @@ import { ErrorCode, ReaderError } from './errors.js';
 import { withoutFragment } from './page-address.js';
 import { preparePage } from './page-scroller.js';
 import { readVisibleBlocks } from './page-text.js';
+import { hidePicture, measurePicture, showPicture } from './picture-finder.js';
 
 const CAPTURE_RETRY_MS = 600; // browsers allow about two captures a second
 
@@ -56,6 +57,31 @@ const capture = async (tabId, { documentId, result }, isFirst) => {
   await findWindow(tabId); // fails if the user has switched tabs
   const pageId = toPageId(documentId, url);
   return { pageId, tabId, title, language, blocks, screenshotUrl, viewportWidth };
+};
+
+/**
+ * Takes a screenshot with one picture of the page in view, then scrolls back.
+ * @param {{tabId: number, picture: {id: number, top: number, height: number}}} payload
+ * @returns {Promise<{screenshotUrl: string, rect: object, viewportWidth: number}>} rect is where the
+ *   picture is in the screenshot
+ */
+export const capturePicture = async ({ tabId, picture }) => {
+  try {
+    await findWindow(tabId);
+    await runInPage(tabId, showPicture, picture);
+    try {
+      const { result: page } = await runInPage(tabId, preparePage, { shouldAdvance: false });
+      const { result: rect } = await runInPage(tabId, measurePicture, picture);
+      const screenshotUrl = rect && page.isDrawn ? await captureTab(tabId) : '';
+      await findWindow(tabId); // fails if the user has switched tabs
+      if (!screenshotUrl) throw new ReaderError(ErrorCode.PICTURE_NOT_VISIBLE);
+      return { screenshotUrl, rect, viewportWidth: page.viewportWidth };
+    } finally {
+      await runInPage(tabId, hidePicture);
+    }
+  } catch (error) {
+    throw new ReaderError(ErrorCode.PICTURE_NOT_VISIBLE, String(error));
+  }
 };
 
 const toPageId = (documentId, url) => `${documentId} ${withoutFragment(url)}`;

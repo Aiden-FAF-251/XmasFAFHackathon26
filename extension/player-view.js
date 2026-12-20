@@ -72,6 +72,7 @@ export const showPlayerState = (state) => {
   if (state.chunk) showSentence(state.chunk);
   if (state.status === 'error') showError(state.error);
   else if (state.status === 'preparing') showStatus('Pregătesc textul…');
+  else if (state.status === 'loading' && state.chunk?.isPicture) showStatus('Descriu imaginea…');
   else if (state.status === 'ended') showStatus('Am ajuns la sfârșit.');
   else if (state.status !== 'idle') showStatus(READY);
 };
