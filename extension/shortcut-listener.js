@@ -1,4 +1,4 @@
-// Lightweight in-page shortcut listener so Alt+Q (Quick-Ask) and Alt+R (Quick-Read)
+// Lightweight in-page shortcut listener so Alt+Q (Quick-Ask) and Alt+E (Quick-Read)
 // open the floating Spotlight bars immediately after reload without manual shortcut setup.
 window.addEventListener(
   'keydown',
@@ -8,7 +8,7 @@ window.addEventListener(
       event.preventDefault();
       event.stopPropagation();
       chrome.runtime.sendMessage({ quickAsk: 'quick-ask-open' }).catch(() => {});
-    } else if (event.code === 'KeyR') {
+    } else if (event.code === 'KeyE') {
       event.preventDefault();
       event.stopPropagation();
       chrome.runtime.sendMessage({ quickRead: 'quick-read-open' }).catch(() => {});
