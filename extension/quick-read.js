@@ -233,14 +233,58 @@
     else statusEl.textContent = '';
   };
 
+  let loadedUrl = location.href;
+
+  const sendAction = (payload) => {
+    if (!chrome.runtime?.id) {
+      statusEl.textContent = 'Reîncărcat — apasă Alt+W';
+      return Promise.resolve();
+    }
+    return chrome.runtime.sendMessage(payload).then((res) => {
+      if (res?.state) applyState(res.state);
+      else if (res?.error) {
+        sentenceEl.textContent = res.error;
+        statusEl.textContent = '';
+      }
+    }).catch(() => {
+      statusEl.textContent = 'Conexiune pierdută — apasă Alt+W';
+    });
+  };
+
+  const togglePlayPause = () => {
+    if (isActive) {
+      sendAction({ quickRead: 'quick-read-pause' });
+      return;
+    }
+    const pageData = extractPageForRead();
+    if (location.href !== loadedUrl) {
+      loadedUrl = location.href;
+      sentenceEl.classList.add('muted');
+      sentenceEl.textContent = 'Pregătesc citirea paginii…';
+      sendAction({ quickRead: 'quick-read-start', page: pageData });
+      return;
+    }
+    sendAction({ quickRead: 'quick-read-play', page: pageData });
+  };
+
   const onMessage = (message) => {
     if (message?.quickReadState) applyState(message.quickReadState);
   };
   chrome.runtime.onMessage.addListener(onMessage);
 
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      sendAction({ quickRead: 'quick-read-sync' });
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   const cleanup = () => {
-    chrome.runtime.sendMessage({ quickRead: 'quick-read-stop' }).catch(() => {});
-    chrome.runtime.onMessage.removeListener(onMessage);
+    if (chrome.runtime?.id) {
+      chrome.runtime.sendMessage({ quickRead: 'quick-read-stop' }).catch(() => {});
+      chrome.runtime.onMessage.removeListener(onMessage);
+    }
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('keydown', onKeyDown, true);
     host.remove();
   };
@@ -255,30 +299,24 @@
     } else if (event.code === 'Space' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
-      chrome.runtime.sendMessage({ quickRead: isActive ? 'quick-read-pause' : 'quick-read-play' }).catch(() => {});
+      togglePlayPause();
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      chrome.runtime.sendMessage({ quickRead: 'quick-read-prev' }).catch(() => {});
+      sendAction({ quickRead: 'quick-read-prev' });
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
-      chrome.runtime.sendMessage({ quickRead: 'quick-read-next' }).catch(() => {});
+      sendAction({ quickRead: 'quick-read-next' });
     }
   };
 
-  playBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ quickRead: isActive ? 'quick-read-pause' : 'quick-read-play' }).catch(() => {});
-  });
-  prevBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ quickRead: 'quick-read-prev' }).catch(() => {});
-  });
-  nextBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ quickRead: 'quick-read-next' }).catch(() => {});
-  });
+  playBtn.addEventListener('click', togglePlayPause);
+  prevBtn.addEventListener('click', () => sendAction({ quickRead: 'quick-read-prev' }));
+  nextBtn.addEventListener('click', () => sendAction({ quickRead: 'quick-read-next' }));
   speedBtn.addEventListener('click', () => {
     speedIdx = (speedIdx + 1) % SPEEDS.length;
     const speed = SPEEDS[speedIdx];
     speedBtn.textContent = `${speed}x`;
-    chrome.runtime.sendMessage({ quickRead: 'quick-read-speed', speed }).catch(() => {});
+    sendAction({ quickRead: 'quick-read-speed', speed });
   });
   stopBtn.addEventListener('click', cleanup);
   host.addEventListener('cititor-ro-close', cleanup);
@@ -286,15 +324,7 @@
 
   // Immediately start reading the current page (or selected text) without needing activeTab.
   const pageData = extractPageForRead();
-  chrome.runtime.sendMessage({ quickRead: 'quick-read-start', page: pageData }).then((res) => {
-    if (res?.state) applyState(res.state);
-    else if (res?.error) {
-      sentenceEl.textContent = res.error;
-      statusEl.textContent = '';
-    }
-  }).catch(() => {
-    sentenceEl.textContent = 'Nu am putut porni citirea. Verifică serverul local.';
-  });
+  sendAction({ quickRead: 'quick-read-start', page: pageData });
   };
 
   // Open/toggle immediately when injected on demand via Alt+W (chrome.commands / executeScript).
