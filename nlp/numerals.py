@@ -19,9 +19,10 @@ def count(n, singular, plural):
     if n == 1:
         return "un " + singular
     prefix = say(n)
-    if prefix.endswith(" unu"):
-        prefix = prefix.removesuffix("unu") + "un"
     link = " de " if n >= 20 and n % 100 not in range(1, 20) else " "
+    # "o sută un lei", but "douăzeci și unu de lei"
+    if link == " " and prefix.endswith(" unu"):
+        prefix = prefix.removesuffix("unu") + "un"
     return prefix + link + plural
 
 

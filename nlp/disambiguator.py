@@ -3,12 +3,21 @@ import csv
 import re
 from functools import lru_cache
 
-from .resources import LOCAL, DATA, load, modern
+from .resources import LOCAL, DATA, load, logistic_regression, modern, read
 
 CLASSES = load("classes.json")
 HINTS = load("hints.json")
-# Optional team file: {"dr.": [{"left": "...", "right": "...", "label": "doctor"}]}
-EXTRA = load("ambiguous_rules.json") if (DATA / "ambiguous_rules.json").exists() else {}
+
+
+def load_extra():
+    """Optional team file: {"dr.": [{"left": "...", "right": "...", "label": "doctor"}]}"""
+    name = "ambiguous_rules.json"
+    if not (DATA / name).exists() or not read(name).strip():
+        return {}
+    return load(name)
+
+
+EXTRA = load_extra()
 
 
 def features(left, right):
@@ -33,7 +42,6 @@ def corpus():
 @lru_cache(maxsize=32)
 def train(key):
     from sklearn.feature_extraction.text import TfidfVectorizer
-    from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
 
     pairs = [(x, y) for x, y, held_out in corpus() if not held_out and y in CLASSES[key]]
@@ -44,7 +52,7 @@ def train(key):
     inputs, labels = zip(*pairs)
     classifier = make_pipeline(
         TfidfVectorizer(tokenizer=str.split, token_pattern=None, lowercase=False),
-        LogisticRegression(C=5, class_weight="balanced", solver="lbfgs", max_iter=200),
+        logistic_regression(5, class_weight="balanced", solver="lbfgs", max_iter=200),
     )
     return classifier.fit(inputs, labels)
 
@@ -59,8 +67,8 @@ def grammatical(key, left, right):
     genitive = re.search(r"\b(?:prim[ăa]ri(?:a|ei)|centrul|guvernul|al|ale|a|baza|conform|potrivit|prevederile|dinaintea)$", left, re.I)
     number = re.match(r"\(?\d", right)
     roman = re.match(r"(?:al |a )?[IVXLCDM]+\b", right)
-    many = re.match(r"\d+\s*(?:,|și\b|[-–])\s*\d", right)
-    if key == "art." and number:
+    many = re.match(r"(?:\d+|[IVXLCDM]+)\s*(?:,|și\b|[-–])\s*(?:\d|[IVXLCDM]+\b)", right)
+    if key == "art." and (number or roman):
         # PLAN.md explicitly specifies "Conform articolul unu" in the API example.
         if many:
             return "articolele"

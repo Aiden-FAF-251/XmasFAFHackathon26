@@ -1,11 +1,14 @@
 """Contract and regression tests. Never used as training or benchmark data."""
+import tempfile
 import unittest
+from pathlib import Path
+from time import perf_counter
 from unittest.mock import patch
 
 from . import normalize, prepare
-from .disambiguator import CLASSES, corpus, resolve, train
+from .disambiguator import CLASSES, corpus, load_extra, resolve, train
 from .benchmark import audit_usage, measure
-from .normalizer import scanner
+from .normalizer import MAX_CHUNK_CHARS, scanner
 
 
 class ReaderTests(unittest.TestCase):
@@ -91,6 +94,84 @@ class ReaderTests(unittest.TestCase):
         text = "M. Eminescu la mun. Chișinău, 500 mg.\n" * 1500
         self.assertEqual(len(prepare(text)["chunks"]), 1500)
         self.assertEqual(normalize("a"*30000)["changes"], [])
+
+    def assert_normalized(self, pairs):
+        for raw, expected in pairs:
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize(raw)["normalized"], expected)
+
+    def test_slow_patterns(self):
+        # These took 0.8 s each when the time grew with the square of the length.
+        for tail in ("@", "xyz"):
+            with self.subTest(tail=tail):
+                start = perf_counter()
+                normalize("a." * 4000 + tail)
+                self.assertLess(perf_counter() - start, 0.5)
+
+    def test_thousands(self):
+        self.assert_normalized([
+            ("1.000.000", "un milion"), ("1.000.000%", "un milion la sută"),
+            ("Sunt 1.000.000.", "Sunt un milion."),
+            # Groups of three digits are read as a number, even if a version could look like this.
+            ("10.100.200", normalize("10100200")["normalized"]),
+        ])
+        for text in ["1.2.3", "v1.2.3", "1.000.0000", "192.168.1.1", "192.168.100.200"]:
+            with self.subTest(text=text):
+                self.assertEqual(normalize(text)["changes"], [])
+
+    def test_de_after_one(self):
+        self.assert_normalized([
+            ("21 MDL", "douăzeci și unu de lei moldovenești"),
+            ("121 EUR", "o sută douăzeci și unu de euro"),
+            ("1,21 EUR", "un euro și douăzeci și unu de cenți"),
+            ("1 MDL", "un leu moldovenesc"),
+        ])
+
+    def test_roman_article(self):
+        with patch("nlp.disambiguator.classify", side_effect=AssertionError("classifier used")):
+            self.assert_normalized([
+                ("art. IV", "articolul patru"),
+                ("Conform art. IV din lege", "Conform articolul patru din lege"),
+                ("Textul art. V", "Textul articolul cinci"),
+                ("prevederile art. V", "prevederile articolului cinci"),
+                ("Prin art. XVI și XXIV", "Prin articolele șaisprezece și XXIV"),
+            ])
+
+    def test_acronyms(self):
+        self.assert_normalized([
+            ("Firma S.R.L. Alfa", "Firma societate cu răspundere limitată Alfa"),
+            ("S.R.L. Alfa a venit.", "Societate cu răspundere limitată Alfa a venit."),
+            ("Este corect D.P.D.V.", "Este corect din punct de vedere."),
+            ("(este corect D.P.D.V.)", "(este corect din punct de vedere.)"),
+            ("S.R.L.", "Societate cu răspundere limitată"),
+        ])
+
+    def test_chunk_limit(self):
+        for text in ("cuvant " * 1000, "a" * 7000):
+            chunks = prepare(text)["chunks"]
+            self.assertTrue(all(len(c["original"]) <= MAX_CHUNK_CHARS for c in chunks))
+            self.assertEqual("".join(c["original"] for c in chunks).replace(" ", ""), text.replace(" ", ""))
+
+    def test_old_diacritics_in_bad_words(self):
+        with patch("nlp.normalizer.BAD", ["testșțword"]):
+            scanner.cache_clear()
+            self.addCleanup(scanner.cache_clear)
+            for text in ("testșțword", "testşţword", "Testşţword"):
+                self.assertEqual(normalize(text)["normalized"], "[cenzurat]")
+
+    def test_extra_rules_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ambiguous_rules.json"
+            with patch("nlp.disambiguator.DATA", Path(folder)), patch("nlp.resources.DATA", Path(folder)):
+                self.assertEqual(load_extra(), {})
+                path.write_text(" \n", encoding="utf8")
+                self.assertEqual(load_extra(), {})
+                path.write_text("{broken", encoding="utf8")
+                self.assertRaises(ValueError, load_extra)
+
+    def test_assist(self):
+        self.assertEqual(normalize("f*ck", assist=True)["normalized"], "[cenzurat]")
+        self.assertEqual(normalize("Bună ziua", assist=True)["changes"], [])
 
 
 if __name__ == "__main__":
