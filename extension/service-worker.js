@@ -136,6 +136,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const windowId = sender.tab.windowId;
   (async () => {
     try {
+      if (message.quickAsk === 'quick-ask-open') {
+        await openQuickAsk(sender.tab);
+        return { ok: true };
+      }
       await ensureReaderPage();
       if (message.quickAsk === 'quick-ask-submit') {
         const context = await collectTabContext(tabId, windowId);
