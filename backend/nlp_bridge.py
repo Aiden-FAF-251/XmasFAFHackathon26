@@ -18,13 +18,16 @@ logger = logging.getLogger(__name__)
 
 # Cap chunk length well below /api/speak's 5,000-character limit.
 MAX_CHUNK_CHARS = 2_500
+# The limit of /api/speak itself. Numbers can grow far beyond MAX_CHUNK_CHARS when spelled out.
+MAX_SPEAK_CHARS = 5_000
 
 # Common Romanian/Moldovan abbreviations that end with a dot and must NOT split a sentence.
 NON_SPLITTING_ABBREVS = frozenset({
     "art", "alin", "cap", "nr", "pct", "lit", "obs", "ex", "fig", "tab", "cca", "dvs",
     "mun", "str", "bd", "ap", "dr", "dl", "dna",
-    "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel",
-    "r-nul", "s.r.l", "î.s", "d.p.d.v", "ș.a.m.d", "ş.a.m.d",
+    "șos", "şos", "com", "or", "aprox",
+    "etc", "vol", "pag", "p", "pr", "sec", "min", "ing", "prof", "tel", "mob", "bl", "et", "sc",
+    "r-nul", "s.r.l", "î.s", "î.m", "d.p.d.v", "ș.a.m.d", "ş.a.m.d",
 })
 
 # Legacy cedilla characters frequently found in older Moldovan PDFs and sites.
@@ -51,10 +54,26 @@ def get_nlp_status() -> str:
     """Report whether the real NLP module or fallback is active."""
     module, error = _load_nlp_module()
     if module is not None:
+        # nlp.normalizer imports scikit-learn only when it first needs the classifier.
+        if importlib.util.find_spec("sklearn") is None:
+            return "limited (scikit-learn is not installed)"
         return "ready (nlp.normalizer)"
     if error:
         return f"fallback (import error: {error})"
     return "fallback"
+
+
+def warmup_nlp() -> bool:
+    """Train the small context classifiers now, so the first /api/prepare call is fast."""
+    module, _ = _load_nlp_module()
+    if module is None:
+        return False
+    try:
+        importlib.import_module("nlp.disambiguator").warmup()
+        return True
+    except Exception as exc:
+        logger.warning("Skipping NLP warm-up on startup: %s", exc)
+        return False
 
 
 def _ends_with_abbreviation(fragment: str) -> bool:
@@ -180,31 +199,38 @@ def _call_external_normalizer(
     return str(result), []
 
 
+def _normalize_sentence(
+    module: Any | None, sentence: str, filter_bad_words: bool
+) -> tuple[str, list[dict[str, str]]]:
+    """Normalize one sentence, using the simple fallback if the NLP module fails."""
+    if module is None:
+        return _fallback_normalize(sentence)
+    try:
+        return _call_external_normalizer(module, sentence, filter_bad_words)
+    except Exception as exc:
+        logger.warning("External normalizer failed on a sentence; using fallback: %s", exc)
+        return _fallback_normalize(sentence)
+
+
+def _prepare_sentence(
+    module: Any | None, sentence: str, filter_bad_words: bool
+) -> list[dict[str, Any]]:
+    """Normalize one sentence, halving it until every part is short enough for /api/speak."""
+    normalized, changes = _normalize_sentence(module, sentence, filter_bad_words)
+    if len(normalized) <= MAX_SPEAK_CHARS or len(sentence) < 2:
+        return [{"original": sentence, "normalized": normalized, "changes": changes}]
+
+    parts: list[dict[str, Any]] = []
+    for half in _split_long_sentence(sentence, max_chars=len(sentence) // 2):
+        parts.extend(_prepare_sentence(module, half, filter_bad_words))
+    return parts
+
+
 def prepare_chunks(raw_text: str, filter_bad_words: bool = True) -> list[dict[str, Any]]:
     """Split raw_text into sentence chunks and normalize each chunk per API contract."""
     nlp_module, _ = _load_nlp_module()
-    sentences = split_sentences(raw_text)
     chunks: list[dict[str, Any]] = []
-
-    for idx, sentence in enumerate(sentences):
-        if nlp_module is not None:
-            try:
-                normalized, changes = _call_external_normalizer(
-                    nlp_module, sentence, filter_bad_words
-                )
-            except Exception as exc:
-                logger.warning("External normalizer failed on chunk %d; using fallback: %s", idx, exc)
-                normalized, changes = _fallback_normalize(sentence)
-        else:
-            normalized, changes = _fallback_normalize(sentence)
-
-        chunks.append(
-            {
-                "id": idx,
-                "original": sentence,
-                "normalized": normalized,
-                "changes": changes,
-            }
-        )
-
+    for sentence in split_sentences(raw_text):
+        for part in _prepare_sentence(nlp_module, sentence, filter_bad_words):
+            chunks.append({"id": len(chunks), **part})
     return chunks

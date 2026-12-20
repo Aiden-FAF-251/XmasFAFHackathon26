@@ -26,7 +26,7 @@ except ImportError:  # Support older piper-tts (<1.9) package name or optional i
         SynthesisConfig = None  # type: ignore[assignment]
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
-DEFAULT_VOICE = os.getenv("PIPER_VOICE", "liana-medium")
+DEFAULT_VOICE = os.getenv("PIPER_VOICE") or "mihai-medium"
 MAX_CACHE_ITEMS = 256
 # Cap total WAV cache RAM to ~50 MB so an 8 GB laptop stays responsive alongside Gemma 4.
 MAX_CACHE_BYTES = 50 * 1024 * 1024
@@ -114,7 +114,7 @@ def find_local_model(voice_name: str | None = None) -> tuple[str, Path] | None:
         raise ValueError(f"Unknown voice '{voice_name}'. Choose from: {list(VOICE_CATALOG)}")
 
     preferred = voice_name or DEFAULT_VOICE
-    order = [preferred, "liana-medium", "mihai-medium", "liana-high"]
+    order = [preferred, "mihai-medium", "liana-medium", "liana-high"]
     for name in dict.fromkeys(order):
         info = VOICE_CATALOG.get(name)
         if not info:
@@ -123,6 +123,14 @@ def find_local_model(voice_name: str | None = None) -> tuple[str, Path] | None:
         if candidate.exists() and Path(f"{candidate}.json").exists():
             return name, candidate
     return None
+
+
+def has_chosen_voice() -> bool:
+    """Tell the start scripts whether to download. Another voice being there is not enough."""
+    found = find_local_model()
+    if found is None:
+        return False
+    return found[0] == DEFAULT_VOICE or bool(os.getenv("PIPER_MODEL_PATH"))
 
 
 class PiperTTSEngine:
@@ -237,9 +245,10 @@ if __name__ == "__main__":
     try:
         path = ensure_voice_downloaded(selected)
     except Exception as exc:
-        if selected == "mihai-medium":
+        other = find_local_model()
+        if other is None:
             raise
-        print(f"Failed to download '{selected}' ({exc}); falling back to MIT voice 'mihai-medium'...")
-        selected = "mihai-medium"
-        path = ensure_voice_downloaded(selected)
+        # Without internet, a voice that is already here is better than no voice.
+        print(f"Failed to download '{selected}' ({exc}); using the local voice '{other[0]}' instead.")
+        sys.exit(0)
     print(f"Downloaded Piper voice '{selected}' to {path}")

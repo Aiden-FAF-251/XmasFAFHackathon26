@@ -1,5 +1,6 @@
 {
   "after_number": {"sec.": "secunde", "min.": "minute", "m.": "metri", "vol.": "volume"},
   "before_number": {"cap.": "capitolul", "vol.": "volumul", "p.": "pagina"},
-  "before_name": {"sec.": "sectorul", "s.": "satul", "pr.": "preotul"}
+  "before_name": {"sec.": "sectorul", "s.": "satul", "pr.": "preotul"},
+  "address": {"bl.": "blocul", "et.": "etajul", "sc.": "scara"}
 }

@@ -1,0 +1,488 @@
+/* Shared stylesheet for popup.html and pdf_reader.html. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f7f8;
+  --surface: #ffffff;
+  --surface-alt: #eef3f5;
+  --text: #15272e;
+  --muted: #526b73;
+  --line: #ccd9dd;
+  --accent: #0f6f68;
+  --accent-text: #ffffff;
+  --mark: #fff0b3;
+}
+
+/* The same palette works in dark mode without any extra files. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e171a;
+    --surface: #17252a;
+    --surface-alt: #1e3036;
+    --text: #edf5f6;
+    --muted: #aac0c6;
+    --line: #3a5158;
+    --accent: #58c7b6;
+    --accent-text: #08201d;
+    --mark: #5b4c15;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  font-size: 1.25rem;
+  margin-bottom: 0.15rem;
+}
+
+h2 {
+  font-size: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+}
+
+button {
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--surface-alt);
+}
+
+button.primary {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  filter: brightness(1.08);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Hidden visually, but still read by screen readers and reachable by keyboard. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  left: 0.5rem;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.5rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.btn-secondary:hover {
+  background: var(--bg);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.section-head h2 {
+  margin-bottom: 0.6rem;
+}
+
+.label {
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.counter,
+.meta,
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Long URLs and abbreviations must not break the narrow popup. */
+.chunk-text {
+  margin-bottom: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.chunk-text.muted {
+  color: var(--muted);
+}
+
+.chunk-text mark {
+  background: var(--mark);
+  color: inherit;
+}
+
+.corrections {
+  margin-top: 8px;
+}
+
+.corrections summary {
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+/* Corrected words are highlighted only while the listener looks at the corrections. */
+.card:has(.corrections:not([open])) .chunk-text mark {
+  background: none;
+  color: inherit;
+}
+
+.changes-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changes-list li {
+  background: var(--surface-alt);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.changes-list .empty {
+  border-left-color: var(--line);
+  color: var(--muted);
+}
+
+.transport {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.transport button {
+  font-size: 0.9rem;
+  padding: 0.4rem;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-raw {
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.btn-raw[aria-pressed='true'] {
+  background: var(--mark);
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.field-row select {
+  width: 8rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.95rem;
+}
+
+.toggle input {
+  margin-top: 0.3rem;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  margin-bottom: 0.5rem;
+}
+
+#qa-form .hint {
+  margin: -0.25rem 0 0.5rem;
+}
+
+#qa-form button {
+  width: 100%;
+}
+
+#btn-voice {
+  margin: 0.5rem 0;
+}
+
+#btn-voice.recording {
+  border: 2px solid currentcolor;
+  font-weight: 600;
+}
+
+#qa-status {
+  margin: 0;
+}
+
+.answer {
+  white-space: pre-line; /* keeps the lines of a list */
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0.25rem;
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 0.6rem;
+}
+
+.meta {
+  margin-bottom: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.tagline {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.badge {
+  flex-shrink: 0;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  max-width: 60%; /* error messages are longer and wrap */
+}
+
+.footer {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+  padding: 0.25rem 0 0.5rem;
+}
+
+/* The popup has a fixed width so the player buttons stay predictable. */
+body.popup {
+  width: 380px;
+  max-width: 100%;
+}
+
+body.popup .app {
+  padding: 0.75rem;
+}
+
+/* minmax(0, 1fr) lets the PDF area shrink instead of widening the window. */
+.reader-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 1rem;
+}
+
+.chapter-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chapter-list button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.file-button:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.reader-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reader-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 1rem;
+}
+
+.reader-topbar h1 {
+  margin-bottom: 0;
+}
+
+.pdf-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pdf-viewer {
+  height: 50vh; /* the page scrolls inside, so the play buttons stay on screen */
+  margin: 0 1rem;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
+}
+
+.pdf-viewer canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pdf-placeholder {
+  margin-top: 20vh;
+  color: var(--muted);
+  text-align: center;
+}
+
+.player-bar,
+.qa-panel {
+  margin-left: 1rem;
+  margin-right: 1rem;
+}
+
+.player-bar .transport,
+.player-bar .field-row {
+  max-width: 30rem;
+}
+
+.qa-panel textarea {
+  max-width: 40rem;
+}
+
+/* On a small screen the chapter list moves above the reader. */
+@media (max-width: 700px) {
+  .reader-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

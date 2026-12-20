@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light dark;
+  font: 1.125rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 36rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+label {
+  display: block;
+  margin-top: 1.5rem;
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  font: inherit;
+}
+
+input,
+select {
+  width: 100%;
+}
+
+button {
+  margin: 1.5rem 0.5rem 0 0;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+dt {
+  font-weight: 600;
+}
+
+#text {
+  white-space: pre-wrap;
+}

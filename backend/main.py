@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from backend.nlp_bridge import get_nlp_status, prepare_chunks
+from backend.nlp_bridge import get_nlp_status, prepare_chunks, warmup_nlp
 from backend.qa_engine import qa_engine
 from backend.stt_engine import stt_engine
 from backend.tts_engine import tts_engine
@@ -112,11 +112,12 @@ class RequestGuardMiddleware:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Preload local Piper ONNX voice on startup so the first /api/speak call is fast."""
+    """Load the Piper voice and the NLP classifiers on startup, so the first calls are fast."""
     try:
         await run_in_threadpool(tts_engine.preload)
     except Exception as exc:
         logger.warning("Skipping Piper voice preload on startup: %s", exc)
+    await run_in_threadpool(warmup_nlp)  # logs its own problems instead of raising
     yield
 
 
@@ -164,7 +165,7 @@ class SpeakRequest(BaseModel):
     )
     speed: float = Field(default=1.0, ge=0.5, le=2.0, description="Playback speed.")
     voice: str | None = Field(
-        default=None, description="Optional voice name (liana-medium, mihai-medium)."
+        default=None, description="Optional voice name (mihai-medium, liana-medium)."
     )
 
 

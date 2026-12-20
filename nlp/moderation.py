@@ -3,7 +3,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .resources import read
+from .resources import logistic_regression, read
 
 TOKEN = r"(?<!\w)[^\W\d_](?:[\u200b-\u200d\u00ad*#_@!$]{0,3}[^\W_]){1,39}[@$]?(?!\w)"
 MASKED = (r"(?<!\w)(?:[^\W\d_](?:[ \t][^\W\d_]){2,12}(?![-*_#])"
@@ -50,7 +50,6 @@ def training_forms():
 @lru_cache(maxsize=1)
 def model():
     from sklearn.feature_extraction.text import TfidfVectorizer
-    from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
 
     positive = {fold(w) for w in training_forms()}
@@ -62,7 +61,7 @@ def model():
     normal.update("мандат команда учебник бляха рубля страхуй мандарин кухня сукно хулиган мебель хлеб собака cacao curat cum pulover scurt municipal facultate".split())
     negative = sorted(normal - positive)
     clf = make_pipeline(TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4)),
-                        LogisticRegression(C=6, class_weight="balanced", max_iter=150))
+                        logistic_regression(6, class_weight="balanced", max_iter=150))
     clf.fit(sorted(positive) + negative, [1]*len(positive) + [0]*len(negative))
     return clf, positive
 

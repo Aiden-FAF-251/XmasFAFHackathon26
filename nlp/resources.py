@@ -1,3 +1,4 @@
+import inspect
 import json
 from pathlib import Path
 
@@ -25,6 +26,15 @@ def abbreviations():
     if isinstance(entries, list):
         return {item["abbr"]: item["expansion"] for item in entries}
     return entries
+
+
+def logistic_regression(c, **options):
+    """scikit-learn 1.10 replaced C with alpha = 1 / C; older versions know only C."""
+    from sklearn.linear_model import LogisticRegression
+
+    if "alpha" in inspect.signature(LogisticRegression).parameters:
+        return LogisticRegression(alpha=1 / c, **options)
+    return LogisticRegression(C=c, **options)
 
 
 def modern(text):
